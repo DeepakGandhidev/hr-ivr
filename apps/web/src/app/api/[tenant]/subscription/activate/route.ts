@@ -64,7 +64,7 @@ export async function POST(
       await db.tenant.update({ where: { id: ctx.tenant.id }, data: { planId: plan.id } });
       sub = await db.subscription.update({
         where: { id: sub.id },
-        data: { planId: plan.id, periodStart: now, periodEnd: nextPeriodEnd(now) },
+        data: { planId: plan.id, periodStart: now, periodEnd: nextPeriodEnd(now), billingPhone: parsed.data.phone },
       });
 
       const expectedSubtotal = plan.priceInr * 100;

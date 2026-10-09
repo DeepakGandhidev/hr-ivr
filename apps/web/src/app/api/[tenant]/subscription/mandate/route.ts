@@ -60,6 +60,7 @@ export async function POST(
     });
 
     await tx(async (db) => {
+      await db.subscription.update({ where: { id: subscription.id }, data: { billingPhone: parsed.data.phone } });
       const method = await db.paymentMethod.create({
         data: {
           subscriptionId: subscription.id,

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { invoiceIdFromPaymentId, verifyCashfreeWebhook } from "@/lib/cashfree";
 import { settleCharge, updateMandate } from "@/lib/autopay";
+import { applyPaidOrder } from "@/lib/checkout";
 
 export const runtime = "nodejs";
 
@@ -15,6 +16,9 @@ interface WebhookBody {
     failure_details?: { failure_reason?: string } | null;
     authorization_details?: { authorization_status?: string | null; payment_group?: string | null } | null;
     subscription_details?: { subscription_id?: string; subscription_status?: string } | null;
+    /** One-time checkout (PG) events carry the order and payment here. */
+    order?: { order_id?: string } | null;
+    payment?: { cf_payment_id?: string | number; payment_status?: string; payment_group?: string | null } | null;
   };
 }
 
@@ -88,8 +92,21 @@ export async function POST(request: NextRequest) {
         break;
       }
 
+      // One-time checkouts: top-ups and plan upgrades (lib/checkout.ts).
+      case "PAYMENT_SUCCESS_WEBHOOK": {
+        const orderId = data.order?.order_id;
+        if (orderId && data.payment?.payment_status === "SUCCESS") {
+          await applyPaidOrder(orderId, {
+            reference: String(data.payment.cf_payment_id ?? orderId),
+            paymentGroup: data.payment.payment_group,
+          });
+        }
+        break;
+      }
       default:
-        // Pre-debit notices, refunds and card expiry reminders: acknowledged, not acted on.
+        // Pre-debit notices, refunds, card expiry reminders, and failed or
+        // dropped checkout attempts (the customer may retry on the same page;
+        // only the order's expiry, seen on return, fails it): acknowledged.
         break;
     }
   } catch (err) {

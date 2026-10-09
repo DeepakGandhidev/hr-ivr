@@ -28,3 +28,12 @@ export async function openSubscriptionCheckout(sessionId: string, mode: string):
   const result = await cashfree.subscriptionsCheckout({ subsSessionId: sessionId, redirectTarget: "_self" });
   return result?.error ? result.error.message || "Checkout did not open" : null;
 }
+
+/** Open the one-time payment checkout (top-ups, upgrades) in this tab. */
+export async function openPaymentCheckout(paymentSessionId: string, mode: string): Promise<string | null> {
+  const cashfree = (await loadCashfree())({ mode }) as unknown as {
+    checkout: (opts: { paymentSessionId: string; redirectTarget: string }) => Promise<{ error?: { message?: string } }>;
+  };
+  const result = await cashfree.checkout({ paymentSessionId, redirectTarget: "_self" });
+  return result?.error ? result.error.message || "Checkout did not open" : null;
+}

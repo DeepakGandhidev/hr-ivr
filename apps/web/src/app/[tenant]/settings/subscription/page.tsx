@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { formatInr } from "@pratibha/shared";
-import { openSubscriptionCheckout } from "@/lib/cashfree-checkout";
+import { openPaymentCheckout, openSubscriptionCheckout } from "@/lib/cashfree-checkout";
 
 interface Plan {
   id: string;
@@ -45,6 +45,8 @@ interface Payload {
   topUpPacks: Array<{ id: string; kind: "minutes" | "screenings"; quantity: number; minutes: number; pricePaise: number }>;
   gateway: { name: string; canCharge: boolean; mode: "sandbox" | "production" | null };
   canManage: boolean;
+  billingPhone: string | null;
+  checkoutStatus: "paid" | "pending" | "failed" | null;
 }
 
 /**
@@ -72,21 +74,63 @@ export default function SubscriptionPage({ params }: { params: { tenant: string 
   const load = useCallback(async () => {
     // Back from Cashfree's checkout: pass the reference on once so the server
     // checks the mandate's status, then drop it from the address bar.
-    const returned = new URLSearchParams(window.location.search).get("autopay");
-    const res = await fetch(`/api/${tenant}/subscription${returned ? `?autopay=${encodeURIComponent(returned)}` : ""}`);
-    if (returned) window.history.replaceState(null, "", window.location.pathname);
+    // Back from a one-time checkout too: the server settles it if paid.
+    const search = new URLSearchParams(window.location.search);
+    const returned = search.get("autopay");
+    const orderId = search.get("order_id");
+    const query = returned ? `?autopay=${encodeURIComponent(returned)}` : orderId ? `?order_id=${encodeURIComponent(orderId)}` : "";
+    const res = await fetch(`/api/${tenant}/subscription${query}`);
+    if (query) window.history.replaceState(null, "", window.location.pathname);
     const body = await res.json().catch(() => ({}));
     if (!res.ok) {
       setError(body.message || "Could not load your subscription");
       return;
     }
     setData(body);
+    setAutopayPhone((p) => p || body.billingPhone || "");
+    if (body.checkoutStatus === "paid") setMessage("Payment received. Your purchase is applied and the invoice is marked paid.");
+    else if (body.checkoutStatus === "pending") setMessage("Payment is being confirmed by your bank. This page will show it once it lands; refresh in a minute.");
+    else if (body.checkoutStatus === "failed") setError("The payment did not go through, so nothing was charged. Try again.");
     setContactEmail(body.subscription?.billingContactEmail ?? "");
   }, [tenant]);
 
   useEffect(() => {
     load();
   }, [load]);
+
+  /**
+   * A purchase: with Cashfree connected the server answers with a checkout to
+   * open, and the purchase applies when the payment lands. Without it, the
+   * old behaviour (recorded now, settled by the team) stands.
+   */
+  async function buy(url: string, payload: Record<string, unknown>) {
+    setBusy(true);
+    setError(null);
+    setMessage(null);
+    try {
+      const res = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...payload, ...(autopayPhone.trim() ? { phone: autopayPhone.trim() } : {}) }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setError(body.message || "That did not work");
+        return;
+      }
+      if (body.checkout?.paymentSessionId) {
+        const failed = await openPaymentCheckout(body.checkout.paymentSessionId, body.checkout.mode);
+        if (failed) setError(failed);
+        return;
+      }
+      setMessage(body.note ?? body.message ?? "Saved.");
+      await load();
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function act(url: string, init: RequestInit, note?: string) {
     setBusy(true);
@@ -145,6 +189,9 @@ export default function SubscriptionPage({ params }: { params: { tenant: string 
 
   const { minutes, subscription } = data;
   const hasActiveMandate = data.methods.some((m) => m.mandateStatus === "active");
+  // A trial buys a plan rather than switching between them.
+  const onTrial = subscription.status === "trialing";
+  const needsPhone = data.gateway.name === "cashfree" && data.canManage && !data.billingPhone;
   const pct = minutes.limit ? Math.min(100, (minutes.used / minutes.limit) * 100) : 0;
 
   return (
@@ -216,6 +263,26 @@ export default function SubscriptionPage({ params }: { params: { tenant: string 
         </div>
       )}
 
+      {needsPhone && (
+        // Cashfree needs a mobile number for every payment; asked once, kept.
+        <section className="card" style={{ marginBottom: 16 }}>
+          <label htmlFor="pay-phone" style={{ fontWeight: 600 }}>Mobile number for payments</label>
+          <input
+            id="pay-phone"
+            type="tel"
+            inputMode="numeric"
+            autoComplete="tel-national"
+            placeholder="98765 43210"
+            value={autopayPhone}
+            onChange={(e) => setAutopayPhone(e.target.value)}
+            style={{ maxWidth: 240, display: "block", marginTop: 6 }}
+          />
+          <p className="subtle field-hint" style={{ marginBottom: 0 }}>
+            Used by Cashfree for payment confirmations. Enter it once before buying a plan or minutes.
+          </p>
+        </section>
+      )}
+
       {/* ---- Plan --------------------------------------------------------- */}
       <section className="card" style={{ marginBottom: 16 }}>
         <h3 style={{ marginTop: 0 }}>Plan</h3>
@@ -238,7 +305,7 @@ export default function SubscriptionPage({ params }: { params: { tenant: string 
                   <li>{plan.limits.screenings} CV screenings</li>
                   <li>{plan.limits.roles === null ? "Unlimited roles" : `${plan.limits.roles} roles`}</li>
                 </ul>
-                {current ? (
+                {current && !onTrial ? (
                   <span className="badge badge-accent">Current plan</span>
                 ) : (
                   <button
@@ -246,14 +313,10 @@ export default function SubscriptionPage({ params }: { params: { tenant: string 
                     disabled={!data.canManage || busy}
                     title={data.canManage ? undefined : "Only the workspace owner can change the plan"}
                     onClick={() =>
-                      act(`/api/${tenant}/subscription/plan`, {
-                        method: "POST",
-                        headers: { "Content-Type": "application/json" },
-                        body: JSON.stringify({ planId: plan.id }),
-                      })
+                      buy(`/api/${tenant}/subscription/plan`, { planId: plan.id })
                     }
                   >
-                    {data.plan && plan.priceInr > data.plan.priceInr ? "Upgrade" : "Downgrade"}
+                    {onTrial ? "Buy" : data.plan && plan.priceInr > data.plan.priceInr ? "Upgrade" : "Downgrade"}
                   </button>
                 )}
               </div>
@@ -400,11 +463,7 @@ export default function SubscriptionPage({ params }: { params: { tenant: string 
               className="btn"
               disabled={!data.canManage || busy}
               onClick={() =>
-                act(`/api/${tenant}/subscription/top-up`, {
-                  method: "POST",
-                  headers: { "Content-Type": "application/json" },
-                  body: JSON.stringify({ packId: pack.id }),
-                })
+                buy(`/api/${tenant}/subscription/top-up`, { packId: pack.id })
               }
             >
               {pack.quantity} {pack.kind === "minutes" ? "minutes" : "CV screenings"} — {formatInr(pack.pricePaise)}

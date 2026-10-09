@@ -7,6 +7,8 @@ import { currentPlans } from "@/lib/pricing";
 import { paymentProvider } from "@/lib/payments";
 import { cashfreeConfig } from "@/lib/cashfree";
 import { syncMandate } from "@/lib/autopay";
+import { syncOrder } from "@/lib/checkout";
+import { adminPrisma } from "@pratibha/prisma";
 
 export const runtime = "nodejs";
 
@@ -32,6 +34,19 @@ export async function GET(
     )
       .then((pending) => (pending ? syncMandate(returned) : undefined))
       .catch((err) => console.error("[cashfree] mandate status check failed", err));
+  }
+  // Back from a one-time checkout: settle it now if Cashfree says it is paid.
+  const orderId = request.nextUrl.searchParams.get("order_id");
+  let checkoutStatus: string | null = null;
+  if (orderId && paymentProvider().name === "cashfree") {
+    checkoutStatus = await withTenantAuth(tenant, Action.billingRead, async (ctx) =>
+      adminPrisma.checkoutOrder.findFirst({ where: { orderId, tenantId: ctx.tenant.id }, select: { status: true } })
+    )
+      .then(async (order) => (order ? (order.status === "pending" ? syncOrder(orderId) : order.status) : null))
+      .catch((err) => {
+        console.error("[cashfree] order status check failed", err);
+        return null;
+      });
   }
   return handleApi(() =>
     withTenantAuth(tenant, Action.billingRead, async (ctx, tx) => {
@@ -100,6 +115,10 @@ export async function GET(
         // Whether this viewer may act, so the page can explain rather than
         // simply fail. The server checks again on every action regardless.
         canManage: ctx.user.role === "owner",
+        // The owner's own number, prefilled so they type it once.
+        billingPhone: ctx.user.role === "owner" ? overview.subscription.billingPhone : null,
+        // The outcome of a checkout they have just come back from.
+        checkoutStatus,
       };
     })
   );

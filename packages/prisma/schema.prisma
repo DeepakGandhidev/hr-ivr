@@ -286,6 +286,8 @@ model Subscription {
   /// Set when the renewal job raises the charge and cleared when the charge
   /// succeeds and the period rolls, so one period is never invoiced twice.
   renewalInvoiceId String? @unique @map("renewal_invoice_id")
+  /// Mobile number for Cashfree: checkout and mandates both require one.
+  billingPhone     String? @map("billing_phone")
 
   /// Finance's address, deliberately not a portal login: an invoice should
   /// reach the person who pays without giving them the hiring data.
@@ -1493,4 +1495,27 @@ model SessionOrigin {
 
   @@index([userId])
   @@map("session_origins")
+}
+
+/// A one-time Cashfree checkout in flight: a top-up or a plan upgrade, paid
+/// now rather than against the mandate. What it buys is applied only when
+/// Cashfree reports the order paid, so an abandoned checkout grants nothing.
+/// Read and written through the admin connection only.
+model CheckoutOrder {
+  id        String    @id @default(cuid())
+  tenantId  String    @map("tenant_id")
+  invoiceId String    @unique @map("invoice_id")
+  /// Cashfree's order_id; ours, unique per attempt.
+  orderId   String    @unique @map("order_id")
+  /// top_up | plan_change
+  purpose   String
+  packId    String?   @map("pack_id")
+  planId    String?   @map("plan_id")
+  /// pending | paid | failed
+  status    String    @default("pending")
+  createdAt DateTime  @default(now()) @map("created_at")
+  paidAt    DateTime? @map("paid_at")
+
+  @@index([tenantId, createdAt])
+  @@map("checkout_orders")
 }

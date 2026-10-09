@@ -5,6 +5,8 @@ import { handleApi } from "@/lib/api-errors";
 import { planView, subscriptionOverview, topUpPacks } from "@/lib/subscription";
 import { currentPlans } from "@/lib/pricing";
 import { paymentProvider } from "@/lib/payments";
+import { cashfreeConfig } from "@/lib/cashfree";
+import { syncMandate } from "@/lib/autopay";
 
 export const runtime = "nodejs";
 
@@ -20,6 +22,17 @@ export async function GET(
   { params }: { params: { tenant: string } }
 ) {
   const { tenant } = params;
+  // Back from the gateway's checkout: ask it directly rather than wait on the
+  // webhook, so the page shows the mandate as it now is. Only for a reference
+  // that is this workspace's own, which the prefix and the lookup both check.
+  const returned = request.nextUrl.searchParams.get("autopay");
+  if (returned?.startsWith("prt_") && paymentProvider().name === "cashfree") {
+    await withTenantAuth(tenant, Action.billingRead, async (_ctx, tx) =>
+      tx.paymentMethod.findFirst({ where: { providerRef: returned, mandateStatus: "pending" }, select: { id: true } })
+    )
+      .then((pending) => (pending ? syncMandate(returned) : undefined))
+      .catch((err) => console.error("[cashfree] mandate status check failed", err));
+  }
   return handleApi(() =>
     withTenantAuth(tenant, Action.billingRead, async (ctx, tx) => {
       const overview = await subscriptionOverview(tx, ctx.tenant);
@@ -78,7 +91,12 @@ export async function GET(
         plans: plans.map((p) => ({ ...planView(p), id: p.key })),
         // The UI says "no gateway configured" rather than offering a button
         // that cannot work.
-        gateway: { name: provider.name, canCharge: provider.canCharge },
+        gateway: {
+          name: provider.name,
+          canCharge: provider.canCharge,
+          // Which Cashfree checkout the browser opens; null for other providers.
+          mode: provider.name === "cashfree" ? cashfreeConfig()?.mode ?? null : null,
+        },
         // Whether this viewer may act, so the page can explain rather than
         // simply fail. The server checks again on every action regardless.
         canManage: ctx.user.role === "owner",

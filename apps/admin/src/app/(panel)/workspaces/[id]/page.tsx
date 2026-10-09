@@ -8,6 +8,7 @@ import { inr, inrPaise, num, shortDate, longDate, ago } from "@/lib/format";
 import { METHOD_LABEL, sellerIdentity } from "@/lib/ledger";
 import { gstStateCode } from "@pratibha/shared";
 import { ROLE_LABEL } from "@/lib/auth/roles";
+import { MANDATE_CHIP, workspaceAutopay } from "@/lib/autopay-admin";
 import { WorkspaceHeader, SubscriptionActions, MemberMenu, DeleteCard } from "./DetailActions";
 
 export const dynamic = "force-dynamic";
@@ -18,12 +19,14 @@ export default async function WorkspaceDetailPage({ params }: { params: { id: st
   if (!detail || detail.tenant.status === "deleted") notFound();
   const { tenant, allowance, usage, jobs, owner } = detail;
 
-  const [ctx, activity, payments, requester] = await Promise.all([
+  const [ctx, activity, payments, requester, autopay] = await Promise.all([
     panelContext(admin, session),
     db.activityLog.findMany({ where: { targetWorkspaceId: tenant.id }, orderBy: { at: "desc" }, take: 4 }),
     db.payment.findMany({ where: { tenantId: tenant.id }, orderBy: { paidAt: "desc" }, take: 3 }),
     tenant.deletionRequestedBy ? db.adminUser.findUnique({ where: { id: tenant.deletionRequestedBy } }) : null,
+    workspaceAutopay(tenant.id),
   ]);
+  const mandateChip = MANDATE_CHIP[autopay?.mandate?.mandateStatus ?? "none"] ?? MANDATE_CHIP.none;
 
   const sub = tenant.subscription;
   const coupon = sub?.couponRedemptions[0]?.coupon ?? null;
@@ -78,6 +81,23 @@ export default async function WorkspaceDetailPage({ params }: { params: { id: st
           <div className="card-title">Subscription</div>
           <SubscriptionActions ws={ws} ctx={ctx}
             summary={onTrial ? `Trial · ${num(allowance.minutes)} minutes` : `${tenant.plan.name} · ${inr(tenant.plan.priceInr)} · ${num(tenant.plan.minutes)} minutes`} />
+          <div className="card-row" style={{ fontSize: 13 }}>
+            <span className="grow">
+              Cashfree AutoPay
+              {autopay?.mandate && (
+                <span className="cell-muted">
+                  {" "}· {autopay.mandate.brand ?? "method not yet known"} · since {shortDate(autopay.mandate.createdAt)}
+                </span>
+              )}
+              {autopay?.renewal && (
+                <span className="cell-muted">
+                  {" "}· renewal {autopay.renewal.number} for {inrPaise(autopay.renewal.totalPaise)}{" "}
+                  {autopay.renewal.payment?.status === "failed" ? `failed: ${autopay.renewal.payment.reason ?? "no reason given"}` : "being charged"}
+                </span>
+              )}
+            </span>
+            <span className={`chip chip-${mandateChip.tone}`}>{mandateChip.label}</span>
+          </div>
           <div className="card-foot">
             {onTrial || !sub
               ? "No invoice until the trial converts."

@@ -101,6 +101,7 @@ describe("the stubbed gateway", () => {
       amountPaise: 100,
       description: "test",
       idempotencyKey: "k",
+      invoiceId: "inv",
     });
     expect(result.ok).toBe(false);
     expect(result.error).toContain("No payment gateway");

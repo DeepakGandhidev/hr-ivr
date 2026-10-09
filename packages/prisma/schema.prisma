@@ -280,6 +280,11 @@ model Subscription {
   cancelReason      String?   @map("cancel_reason")
   cancelComment     String?   @map("cancel_comment")
 
+  /// The invoice for the next period while its AutoPay charge is in flight.
+  /// Set when the renewal job raises the charge and cleared when the charge
+  /// succeeds and the period rolls, so one period is never invoiced twice.
+  renewalInvoiceId String? @unique @map("renewal_invoice_id")
+
   /// Finance's address, deliberately not a portal login: an invoice should
   /// reach the person who pays without giving them the hiring data.
   billingContactEmail String? @map("billing_contact_email")

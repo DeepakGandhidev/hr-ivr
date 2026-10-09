@@ -42,8 +42,28 @@ interface Payload {
   invoices: Array<{ id: string; number: string; status: string; issuedAt: string; totalPaise: number }>;
   billingDetails: { legalName: string | null; billingAddress: string | null; billingState: string | null; gstin: string | null } | null;
   topUpPacks: Array<{ id: string; kind: "minutes" | "screenings"; quantity: number; minutes: number; pricePaise: number }>;
-  gateway: { name: string; canCharge: boolean };
+  gateway: { name: string; canCharge: boolean; mode: "sandbox" | "production" | null };
   canManage: boolean;
+}
+
+declare global {
+  interface Window {
+    Cashfree?: (opts: { mode: string }) => {
+      subscriptionsCheckout: (opts: { subsSessionId: string; redirectTarget: string }) => Promise<{ error?: { message?: string } }>;
+    };
+  }
+}
+
+/** Cashfree's checkout SDK, loaded only when someone sets up AutoPay. */
+function loadCashfree(): Promise<NonNullable<Window["Cashfree"]>> {
+  if (window.Cashfree) return Promise.resolve(window.Cashfree);
+  return new Promise((resolve, reject) => {
+    const script = document.createElement("script");
+    script.src = "https://sdk.cashfree.com/js/v3/cashfree.js";
+    script.onload = () => (window.Cashfree ? resolve(window.Cashfree) : reject(new Error("Cashfree did not load")));
+    script.onerror = () => reject(new Error("Could not reach Cashfree. Check your connection and try again."));
+    document.head.appendChild(script);
+  });
 }
 
 /**
@@ -66,9 +86,14 @@ export default function SubscriptionPage({ params }: { params: { tenant: string 
   const [cancelling, setCancelling] = useState(false);
   const [cancelReason, setCancelReason] = useState("too_expensive");
   const [cancelComment, setCancelComment] = useState("");
+  const [autopayPhone, setAutopayPhone] = useState("");
 
   const load = useCallback(async () => {
-    const res = await fetch(`/api/${tenant}/subscription`);
+    // Back from Cashfree's checkout: pass the reference on once so the server
+    // checks the mandate's status, then drop it from the address bar.
+    const returned = new URLSearchParams(window.location.search).get("autopay");
+    const res = await fetch(`/api/${tenant}/subscription${returned ? `?autopay=${encodeURIComponent(returned)}` : ""}`);
+    if (returned) window.history.replaceState(null, "", window.location.pathname);
     const body = await res.json().catch(() => ({}));
     if (!res.ok) {
       setError(body.message || "Could not load your subscription");
@@ -109,7 +134,37 @@ export default function SubscriptionPage({ params }: { params: { tenant: string 
     );
   }
 
+  async function setUpAutopay() {
+    setBusy(true);
+    setError(null);
+    setMessage(null);
+    try {
+      const res = await fetch(`/api/${tenant}/subscription/mandate`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ phone: autopayPhone }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setError(body.message || "Could not start AutoPay");
+        return;
+      }
+      if (body.redirectUrl) {
+        window.location.href = body.redirectUrl;
+        return;
+      }
+      const cashfree = (await loadCashfree())({ mode: body.mode });
+      const result = await cashfree.subscriptionsCheckout({ subsSessionId: body.sessionId, redirectTarget: "_self" });
+      if (result?.error) setError(result.error.message || "Checkout did not open");
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const { minutes, subscription } = data;
+  const hasActiveMandate = data.methods.some((m) => m.mandateStatus === "active");
   const pct = minutes.limit ? Math.min(100, (minutes.used / minutes.limit) * 100) : 0;
 
   return (
@@ -237,19 +292,70 @@ export default function SubscriptionPage({ params }: { params: { tenant: string 
             No payment gateway is connected yet. Plan changes are recorded here
             and actioned by the Pratibha team.
           </p>
-        ) : data.methods.length === 0 ? (
-          <p className="subtle" style={{ margin: 0 }}>No payment method saved.</p>
         ) : (
-          <ul className="method-list">
-            {data.methods.map((m) => (
-              <li key={m.id}>
-                <span>{m.brand ?? m.provider} •••• {m.last4 ?? "????"}</span>
-                <span className={`badge ${m.mandateStatus === "active" ? "badge-success" : "badge-warning"}`}>
-                  mandate {m.mandateStatus}
-                </span>
-              </li>
-            ))}
-          </ul>
+          <>
+            {data.methods.filter((m) => m.mandateStatus !== "revoked").length === 0 ? (
+              <p className="subtle" style={{ marginTop: 0 }}>No payment method saved.</p>
+            ) : (
+              <ul className="method-list">
+                {data.methods
+                  .filter((m) => m.mandateStatus !== "revoked")
+                  .map((m) => (
+                    <li key={m.id}>
+                      <span>{m.brand ?? "AutoPay"}{m.last4 ? ` •••• ${m.last4}` : ""}</span>
+                      <span className={`badge ${m.mandateStatus === "active" ? "badge-success" : "badge-warning"}`}>
+                        {m.mandateStatus === "active" ? "AutoPay on" : m.mandateStatus === "pending" ? "awaiting approval" : `mandate ${m.mandateStatus}`}
+                      </span>
+                      {data.canManage && m.mandateStatus !== "failed" && (
+                        <button
+                          type="button"
+                          className="sm ghost"
+                          disabled={busy}
+                          onClick={() =>
+                            act(
+                              `/api/${tenant}/subscription/mandate`,
+                              {
+                                method: "DELETE",
+                                headers: { "content-type": "application/json" },
+                                body: JSON.stringify({ methodId: m.id }),
+                              }
+                            )
+                          }
+                        >
+                          Turn off
+                        </button>
+                      )}
+                    </li>
+                  ))}
+              </ul>
+            )}
+            {data.canManage && !hasActiveMandate && (
+              <form
+                style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void setUpAutopay();
+                }}
+              >
+                <input
+                  type="tel"
+                  inputMode="numeric"
+                  autoComplete="tel-national"
+                  placeholder="Mobile number for AutoPay"
+                  value={autopayPhone}
+                  onChange={(e) => setAutopayPhone(e.target.value)}
+                  style={{ maxWidth: 240 }}
+                />
+                <button type="submit" className="sm primary" disabled={busy || !autopayPhone.trim()}>
+                  Set up AutoPay
+                </button>
+              </form>
+            )}
+            <p className="subtle field-hint" style={{ marginBottom: 0 }}>
+              Authorise once with UPI AutoPay, eNACH or a card. Each renewal is charged a few days
+              before the period ends, after your bank sends a pre-debit notice.
+            </p>
+          </>
         )}
       </section>
 

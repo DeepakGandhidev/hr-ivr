@@ -14,6 +14,8 @@ import { handleApi } from "@/lib/api-errors";
 import { getOrCreateSubscription } from "@/lib/subscription";
 import { livePacks } from "@/lib/pricing";
 import { paymentProvider, sellerIdentity } from "@/lib/payments";
+import { chargeInvoice, debitDate } from "@/lib/autopay";
+import { adminPrisma } from "@pratibha/prisma";
 import { z } from "zod";
 
 export const runtime = "nodejs";
@@ -63,8 +65,11 @@ export async function POST(
     const seller = sellerIdentity();
     const provider = paymentProvider();
 
-    return tx(async (db) => {
+    const result = await tx(async (db) => {
       const subscription = await getOrCreateSubscription(db, ctx.tenant);
+
+      // The same lock every other issuer takes, so numbers stay gapless and unique.
+      await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('pratibha.invoice_number'))`;
 
       const profile = await db.companyProfile.findUnique({
         where: { tenantId: ctx.tenant.id },
@@ -146,16 +151,25 @@ export async function POST(
         after: { packId: pack.id, kind: pack.kind, quantity: pack.quantity, invoice: invoice.number, totalPaise: invoice.totalPaise },
       });
 
-      return NextResponse.json({
-        invoice,
-        minutesAdded: pack.kind === "minutes" ? pack.quantity : 0,
-        screeningsAdded: pack.kind === "screenings" ? pack.quantity : 0,
-        // Honest about what did and did not happen.
-        paid: false,
-        note: provider.canCharge
-          ? "Your minutes are available now. The payment will be taken against your mandate."
-          : "Your minutes are available now. The invoice will be settled with the Pratibha team.",
-      });
+      return { invoice, subscriptionId: subscription.id };
+    });
+
+    // After the commit, outside the transaction: the gateway may be slow, and
+    // the minutes and invoice stand whether or not the debit is accepted.
+    const charge = provider.canCharge
+      ? await chargeInvoice(adminPrisma, result.subscriptionId, result.invoice, debitDate(new Date()))
+      : { charged: false };
+    if (charge.error) console.error(`[cashfree] top-up charge for ${result.invoice.number} refused: ${charge.error}`);
+
+    return NextResponse.json({
+      invoice: result.invoice,
+      minutesAdded: pack.kind === "minutes" ? pack.quantity : 0,
+      screeningsAdded: pack.kind === "screenings" ? pack.quantity : 0,
+      // Honest about what did and did not happen.
+      paid: false,
+      note: charge.charged
+        ? "Your minutes are available now. The payment will be taken by AutoPay after your bank's pre-debit notice."
+        : "Your minutes are available now. The invoice will be settled with the Pratibha team.",
     });
   });
 }

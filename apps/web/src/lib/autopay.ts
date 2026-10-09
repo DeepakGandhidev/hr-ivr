@@ -28,12 +28,15 @@ const NOTICE_MS = 26 * 3_600_000;
 const RETRY_WINDOW_MS = 7 * 86_400_000;
 
 /**
- * The ceiling the customer authorises: the configured figure, or ₹50,000,
- * which covers the largest plan with GST and room for a top-up.
+ * The ceiling the customer authorises: the configured figure, or ₹15,000.
+ * That is the most UPI AutoPay and card mandates take without additional
+ * authentication; above it Cashfree offers no payment mode at all unless AFA
+ * is enabled on the account. A plan dearer than this raises the ceiling to its
+ * own price (createMandate takes the larger), which then needs AFA.
  */
 export function mandateMaxPaise(): number {
   const inr = Number(process.env.CASHFREE_MANDATE_MAX_INR);
-  return (Number.isFinite(inr) && inr > 0 ? inr : 50_000) * 100;
+  return (Number.isFinite(inr) && inr > 0 ? inr : 15_000) * 100;
 }
 
 /** Activation mandates carry this prefix: their authorisation pays the first month. */

@@ -10,6 +10,8 @@ import {
 } from "@pratibha/shared";
 import { currentPlan, currentTrial, trialAllowance } from "@/lib/pricing";
 import { handleApi } from "@/lib/api-errors";
+import { paymentProvider } from "@/lib/payments";
+import { cashfreeConfig } from "@/lib/cashfree";
 
 export async function POST(request: NextRequest) {
   return handleApi(async () => {
@@ -59,6 +61,13 @@ export async function POST(request: NextRequest) {
     const [starter, trial] = await Promise.all([currentPlan("starter"), currentTrial()]);
     const trialEndsAt = new Date();
     trialEndsAt.setDate(trialEndsAt.getDate() + trialAllowance(trial).days);
+    // Signup is paid (the workspace waits on its first month) once Cashfree is
+    // live, or when PAID_SIGNUP=true turns it on for a sandbox test. Sandbox
+    // keys alone never do it: anyone could "pay" with the sandbox simulator.
+    // Without a gateway that can charge, the free trial stands.
+    const paid =
+      paymentProvider().canCharge &&
+      (cashfreeConfig()?.mode === "production" || process.env.PAID_SIGNUP === "true");
 
     try {
       const result = await adminPrisma.$transaction(async (tx) => {
@@ -67,8 +76,8 @@ export async function POST(request: NextRequest) {
             name,
             slug,
             planId: starter?.id ?? PLANS.starter.id,
-            status: "trial",
-            trialEndsAt,
+            status: paid ? "pending_payment" : "trial",
+            trialEndsAt: paid ? null : trialEndsAt,
           },
         });
 

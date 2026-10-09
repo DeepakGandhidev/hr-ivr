@@ -27,11 +27,17 @@ const NOTICE_MS = 26 * 3_600_000;
 /** A failed renewal is retried daily until this long after the period ended. */
 const RETRY_WINDOW_MS = 7 * 86_400_000;
 
-/** The ceiling the customer authorises. Above the largest plan with tax, with room for top-ups. */
+/**
+ * The ceiling the customer authorises: the configured figure, or ₹50,000,
+ * which covers the largest plan with GST and room for a top-up.
+ */
 export function mandateMaxPaise(): number {
   const inr = Number(process.env.CASHFREE_MANDATE_MAX_INR);
-  return (Number.isFinite(inr) && inr > 0 ? inr : 15_000) * 100;
+  return (Number.isFinite(inr) && inr > 0 ? inr : 50_000) * 100;
 }
+
+/** Activation mandates carry this prefix: their authorisation pays the first month. */
+export const ACTIVATION_PREFIX = "pra_";
 
 /**
  * Issue one invoice, numbered gaplessly inside an advisory lock: the same lock
@@ -346,7 +352,7 @@ export async function settleCharge(args: {
           renewalInvoiceId: null,
         },
       });
-      if (tenant.status === "trial" || tenant.status === "past_due") {
+      if (tenant.status === "trial" || tenant.status === "past_due" || tenant.status === "pending_payment") {
         await db.tenant.update({
           where: { id: tenant.id },
           data: { status: "active", statusChangedBy: "system", statusChangedAt: now, previousStatus: tenant.status },
@@ -380,7 +386,18 @@ export async function updateMandate(reference: string, subscriptionStatus: strin
   const status = mandateStatusFrom(subscriptionStatus, authStatus);
   if (!status) return;
   const method = await adminPrisma.paymentMethod.findFirst({ where: { provider: "cashfree", providerRef: reference } });
-  if (!method || method.mandateStatus === status) return;
+  if (!method) return;
+
+  // An authorised activation mandate has collected the first month. Settled
+  // before the no-change check, and idempotently, so a webhook that arrives
+  // after the return-page check still finds nothing left to do.
+  if (status === "active" && reference.startsWith(ACTIVATION_PREFIX)) {
+    const sub = await adminPrisma.subscription.findUnique({ where: { id: method.subscriptionId } });
+    if (sub?.renewalInvoiceId) {
+      await settleCharge({ invoiceId: sub.renewalInvoiceId, outcome: "success", reference, paymentGroup });
+    }
+  }
+  if (method.mandateStatus === status) return;
 
   await adminPrisma.$transaction(async (db) => {
     await db.paymentMethod.update({

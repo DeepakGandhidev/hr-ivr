@@ -142,6 +142,8 @@ model PlatformUser {
 enum TenantStatus {
   trial
   active
+  /// Signed up, first month not yet paid: only the activation screen opens.
+  pending_payment
   past_due
   suspended
   deleted_pending

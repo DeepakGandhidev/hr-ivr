@@ -3,6 +3,7 @@ import { adminPrisma } from "@pratibha/prisma";
 import { createClient } from "@/lib/supabase/server";
 import { PAUSED_STATUSES, WORKSPACE_PAUSED_NOTICE } from "@/lib/authz";
 import { TenantNav } from "@/components/TenantNav";
+import { ActivateWorkspace } from "@/components/ActivateWorkspace";
 import "@/app/jobs-module.css";
 
 interface TenantLayoutProps {
@@ -23,7 +24,7 @@ export default async function TenantLayout({ children, params }: TenantLayoutPro
   // notice instead of the app; every API route refuses them as well.
   const member = await adminPrisma.user.findUnique({
     where: { authProviderId: user.id },
-    select: { tenant: { select: { slug: true, status: true, name: true } } },
+    select: { role: true, tenant: { select: { slug: true, status: true, name: true } } },
   });
   if (member?.tenant.slug === tenant && (PAUSED_STATUSES as readonly string[]).includes(member.tenant.status)) {
     return (
@@ -32,6 +33,11 @@ export default async function TenantLayout({ children, params }: TenantLayoutPro
         <p className="notice" style={{ fontSize: 16 }}>{WORKSPACE_PAUSED_NOTICE}</p>
       </main>
     );
+  }
+
+  // Signed up but not yet paid: the activation screen, and nothing else.
+  if (member?.tenant.slug === tenant && member.tenant.status === "pending_payment") {
+    return <ActivateWorkspace tenant={tenant} name={member.tenant.name} isOwner={member.role === "owner"} />;
   }
 
   return (

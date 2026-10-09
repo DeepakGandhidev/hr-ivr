@@ -67,6 +67,11 @@ export interface PaymentProvider {
     returnUrl?: string;
     /** Upper bound the customer authorises, in paise. */
     maxAmountPaise: number;
+    /**
+     * Collect this much as part of authorising, and keep it: how a paid signup
+     * takes its first month in the same checkout that sets up AutoPay.
+     */
+    firstChargePaise?: number;
   }): Promise<MandateSetup>;
 
   /** Cancel a mandate. Must be idempotent: a revoked mandate revokes fine. */
@@ -143,7 +148,7 @@ export const cashfreeProvider: PaymentProvider = {
   name: "cashfree",
   canCharge: true,
 
-  async createMandate({ customerEmail, customerName, customerPhone, reference, returnUrl, maxAmountPaise }) {
+  async createMandate({ customerEmail, customerName, customerPhone, reference, returnUrl, maxAmountPaise, firstChargePaise }) {
     if (!customerPhone) throw new Error("A phone number is needed to set up AutoPay");
     const created = await cashfreeRequest<CashfreeSubscription>(
       "POST",
@@ -159,14 +164,22 @@ export const cashfreeProvider: PaymentProvider = {
           plan_name: "Pratibha subscription",
           plan_type: "ON_DEMAND",
           plan_currency: "INR",
-          plan_max_amount: rupees(maxAmountPaise),
+          plan_max_amount: rupees(Math.max(maxAmountPaise, firstChargePaise ?? 0)),
         },
-        authorization_details: {
-          // A rupee to prove the instrument, given back.
-          authorization_amount: 1,
-          authorization_amount_refund: true,
-          payment_methods: ["upi", "enach", "card"],
-        },
+        authorization_details: firstChargePaise
+          ? {
+              // The first month, collected and kept. eNACH cannot collect at
+              // authorisation, so it is not offered here.
+              authorization_amount: rupees(firstChargePaise),
+              authorization_amount_refund: false,
+              payment_methods: ["upi", "card"],
+            }
+          : {
+              // A rupee to prove the instrument, given back.
+              authorization_amount: 1,
+              authorization_amount_refund: true,
+              payment_methods: ["upi", "enach", "card"],
+            },
         subscription_meta: {
           ...(returnUrl ? { return_url: returnUrl } : {}),
           notification_channel: ["EMAIL", "SMS"],

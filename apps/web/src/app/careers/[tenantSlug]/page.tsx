@@ -7,7 +7,7 @@ interface PageProps {
 }
 
 /** The statuses in which a workspace takes no applications. */
-const PAUSED = ["suspended", "deleted_pending", "deleted"];
+const PAUSED = ["suspended", "deleted_pending", "deleted", "pending_payment"];
 
 /**
  * A workspace's hosted careers page: its logo (or its name, as text, when it

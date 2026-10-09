@@ -13,7 +13,7 @@ import { screenCandidate } from "@/lib/screen-candidate";
  * Runs in the portal process every minute (instrumentation.ts) and is kicked
  * straight after a Screen now. One run at a time per process.
  */
-const PAUSED = ["suspended", "deleted_pending", "deleted"];
+const PAUSED = ["suspended", "deleted_pending", "deleted", "pending_payment"];
 let running = false;
 
 export async function runScreeningQueue(): Promise<number> {

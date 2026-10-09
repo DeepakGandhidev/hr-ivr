@@ -82,7 +82,7 @@ export default function SignupPage() {
 
         <h1 style={{ fontSize: 21 }}>Create your workspace</h1>
         <p className="muted" style={{ marginBottom: 22 }}>
-          Start screening candidates automatically. No card required.
+          Start screening candidates automatically.
         </p>
 
         <form onSubmit={handleSubmit} className="stack">

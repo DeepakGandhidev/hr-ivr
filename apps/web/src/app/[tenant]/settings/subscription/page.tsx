@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { formatInr } from "@pratibha/shared";
+import { openSubscriptionCheckout } from "@/lib/cashfree-checkout";
 
 interface Plan {
   id: string;
@@ -44,26 +45,6 @@ interface Payload {
   topUpPacks: Array<{ id: string; kind: "minutes" | "screenings"; quantity: number; minutes: number; pricePaise: number }>;
   gateway: { name: string; canCharge: boolean; mode: "sandbox" | "production" | null };
   canManage: boolean;
-}
-
-declare global {
-  interface Window {
-    Cashfree?: (opts: { mode: string }) => {
-      subscriptionsCheckout: (opts: { subsSessionId: string; redirectTarget: string }) => Promise<{ error?: { message?: string } }>;
-    };
-  }
-}
-
-/** Cashfree's checkout SDK, loaded only when someone sets up AutoPay. */
-function loadCashfree(): Promise<NonNullable<Window["Cashfree"]>> {
-  if (window.Cashfree) return Promise.resolve(window.Cashfree);
-  return new Promise((resolve, reject) => {
-    const script = document.createElement("script");
-    script.src = "https://sdk.cashfree.com/js/v3/cashfree.js";
-    script.onload = () => (window.Cashfree ? resolve(window.Cashfree) : reject(new Error("Cashfree did not load")));
-    script.onerror = () => reject(new Error("Could not reach Cashfree. Check your connection and try again."));
-    document.head.appendChild(script);
-  });
 }
 
 /**
@@ -153,9 +134,8 @@ export default function SubscriptionPage({ params }: { params: { tenant: string 
         window.location.href = body.redirectUrl;
         return;
       }
-      const cashfree = (await loadCashfree())({ mode: body.mode });
-      const result = await cashfree.subscriptionsCheckout({ subsSessionId: body.sessionId, redirectTarget: "_self" });
-      if (result?.error) setError(result.error.message || "Checkout did not open");
+      const failed = await openSubscriptionCheckout(body.sessionId, body.mode);
+      if (failed) setError(failed);
     } catch (err) {
       setError((err as Error).message);
     } finally {

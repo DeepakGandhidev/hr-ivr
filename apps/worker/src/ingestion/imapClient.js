@@ -31,7 +31,7 @@ async function buildClient(connection, logger) {
   const host = requireField(connection, 'imapHost');
   const auth = await imapAuthFor(connection, logger);
 
-  return new ImapFlow({
+  const client = new ImapFlow({
     host,
     port: connection.imapPort ?? 993,
     secure: connection.imapSecure !== false,
@@ -43,6 +43,18 @@ async function buildClient(connection, logger) {
     // credential exchange; the caller's logger carries what we actually need.
     logger: false,
   });
+
+  // ImapFlow reports a dead socket (e.g. "Socket timeout" from a host that has
+  // stopped answering) as an 'error' event. With no listener Node treats that
+  // as uncaught and kills the whole worker - calls, poller and the forwarding
+  // receiver with it - and the restart forgets the backoff, so it happened
+  // again every minute. The pending operation still rejects and is handled by
+  // its caller; this only stops the event from being fatal.
+  client.on('error', (err) => {
+    logger?.warn?.({ connectionId: connection.id, err: err?.message }, 'IMAP connection error');
+  });
+
+  return client;
 }
 
 /** BigInt-safe: Prisma hands these back as BigInt, IMAP gives numbers. */

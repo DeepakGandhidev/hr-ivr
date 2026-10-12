@@ -664,7 +664,23 @@ export default function EmailSettingsPage({ params }: { params: { tenant: string
           </div>
 
           <div className="mt-6">
-            {!jobChosen && <p className={`${noteCls} mb-5`}>Choose a job in step 1 first.</p>}
+            {!jobChosen && (
+              <p className={`${noteCls} mb-5`}>
+                {jobs.length === 0 ? (
+                  <>
+                    You have no jobs yet, and every mailbox needs one to file applications into.{" "}
+                    <a href={`/${tenant}/jobs/new`} className="font-semibold underline">
+                      Create a job
+                    </a>{" "}
+                    first, then come back here.
+                  </>
+                ) : (
+                  <>
+                    Choose a job in step 1 above (<em>File candidates into…</em>) — the buttons below stay off until you do.
+                  </>
+                )}
+              </p>
+            )}
 
             {method === "gmail" && (
               <>
@@ -734,6 +750,11 @@ export default function EmailSettingsPage({ params }: { params: { tenant: string
                     Create forwarding address
                   </button>
                 </div>
+                {!jobChosen && forwardFrom && (
+                  <p className="mt-1.5 text-xs font-semibold text-[var(--warning)]">
+                    Pick a job in step 1 to turn this button on.
+                  </p>
+                )}
                 <p className={hintCls}>
                   You will get an address like <code>{tenant}.xxxxxxxxxx@{options?.inboundDomain ?? "in.pratibha.tech"}</code>{" "}
                   and step-by-step instructions for your mail provider.

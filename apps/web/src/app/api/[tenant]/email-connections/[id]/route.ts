@@ -41,6 +41,10 @@ export async function PATCH(
         throw new NotFoundError("Email connection not found");
       }
 
+      if (input.imapPassword && existing.provider !== "imap") {
+        throw new ValidationError("This mailbox signs in with Google or Microsoft, not a password.");
+      }
+
       if (input.defaultJobId) {
         const job = await tx.job.findFirst({
           where: { id: input.defaultJobId, tenantId: ctx.tenant.id },

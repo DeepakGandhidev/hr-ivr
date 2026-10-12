@@ -135,6 +135,15 @@ export const emailConnectionSchema = z
     ...imapFields,
   })
   .superRefine((value, ctx) => {
+    // A forwarding address with nowhere to file mail would accept applications
+    // and drop them.
+    if (value.provider === 'forward_alias' && !value.defaultJobId) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['defaultJobId'],
+        message: 'defaultJobId is required for a forwarding address',
+      });
+    }
     if (value.provider !== 'imap') return;
     for (const field of ['imapHost', 'imapPassword'] as const) {
       if (!value[field]) {

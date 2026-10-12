@@ -17,6 +17,10 @@
     "./limits": {
       "import": "./dist/limits.js",
       "types": "./dist/limits.d.ts"
+    },
+    "./mail-oauth": {
+      "import": "./dist/mailOAuth.js",
+      "types": "./dist/mailOAuth.d.ts"
     }
   },
   "scripts": {

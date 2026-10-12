@@ -1,14 +1,15 @@
 import { ImapFlow } from 'imapflow';
 import { simpleParser } from 'mailparser';
-import { openSecret } from '@pratibha/shared/crypto';
 
 import { chooseCvAttachment } from './extractText.js';
+import { imapAuthFor } from './mailAuth.js';
 
 /**
- * IMAP ingestion for mailboxes that offer no OAuth — cPanel/webmail (Dovecot),
- * Zoho, Namecheap, and most hosting-provider mail. This is the path that needs
- * no MX change and no DNS change of any kind: the mailbox already exists and
- * already receives the mail; we just read it.
+ * IMAP ingestion: cPanel/webmail (Dovecot), Zoho, Namecheap and most
+ * hosting-provider mail with a password, and Gmail/Outlook with an OAuth access
+ * token (XOAUTH2). This is the path that needs no MX change and no DNS change
+ * of any kind: the mailbox already exists and already receives the mail; we
+ * just read it.
  */
 
 /** Never pull an unbounded number of messages in one tick. */
@@ -26,18 +27,15 @@ function requireField(connection, field) {
   return value;
 }
 
-function buildClient(connection) {
-  const password = openSecret(requireField(connection, 'imapSecret'));
+async function buildClient(connection, logger) {
+  const host = requireField(connection, 'imapHost');
+  const auth = await imapAuthFor(connection, logger);
 
   return new ImapFlow({
-    host: requireField(connection, 'imapHost'),
+    host,
     port: connection.imapPort ?? 993,
     secure: connection.imapSecure !== false,
-    auth: {
-      // cPanel and most shared hosts want the full address as the username.
-      user: connection.imapUsername || connection.address,
-      pass: password,
-    },
+    auth,
     connectionTimeout: CONNECT_TIMEOUT_MS,
     greetingTimeout: CONNECT_TIMEOUT_MS,
     socketTimeout: SOCKET_TIMEOUT_MS,
@@ -57,7 +55,8 @@ function toBigInt(value) {
   }
 }
 
-async function normalise(source, uid) {
+/** Parse a raw RFC 822 message into what the ingestion pipeline reads. */
+export async function normalise(source, uid) {
   const mail = await simpleParser(source);
 
   const fromAddress = mail.from?.value?.[0]?.address ?? null;
@@ -103,7 +102,7 @@ async function normalise(source, uid) {
  * @returns {Promise<{messages: Array, uidValidity: bigint|null, highestUid: bigint|null}>}
  */
 export async function fetchNewMessages(connection, { logger = console, maxPerPoll = DEFAULT_MAX_PER_POLL } = {}) {
-  const client = buildClient(connection);
+  const client = await buildClient(connection, logger);
   const messages = [];
   let highestUid = toBigInt(connection.lastSeenUid);
   let uidValidity = null;
@@ -176,9 +175,10 @@ export async function fetchNewMessages(connection, { logger = console, maxPerPol
  * page can tell an HR user "wrong password" at the moment they hit Save rather
  * than silently ten minutes later in a poller log.
  */
-export async function verifyConnection(connection) {
-  const client = buildClient(connection);
+export async function verifyConnection(connection, logger = console) {
+  let client;
   try {
+    client = await buildClient(connection, logger);
     await client.connect();
     const lock = await client.getMailboxLock(connection.folder || 'INBOX');
     try {
@@ -194,7 +194,7 @@ export async function verifyConnection(connection) {
   } catch (err) {
     return { ok: false, error: err.message };
   } finally {
-    await client.logout().catch(() => {});
+    await client?.logout().catch(() => {});
   }
 }
 
@@ -215,7 +215,7 @@ export function watchMailbox(connection, onNewMail, logger = console) {
   async function run() {
     while (!stopped) {
       try {
-        client = buildClient(connection);
+        client = await buildClient(connection, logger);
         await client.connect();
         await client.mailboxOpen(connection.folder || 'INBOX');
         backoffMs = 5_000;

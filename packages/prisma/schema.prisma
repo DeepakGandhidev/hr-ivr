@@ -582,6 +582,24 @@ model EmailConnection {
   uidValidity BigInt? @map("uid_validity")
   lastSeenUid BigInt? @map("last_seen_uid")
 
+  // --- OAuth (gmail, outlook) ---------------------------------------------
+  // Read over IMAP with XOAUTH2, so the same poller and IDLE watcher serve
+  // every pulled provider. Both tokens are AES-256-GCM sealed like imapSecret.
+  oauthRefreshSecret String?   @map("oauth_refresh_secret")
+  oauthAccessSecret  String?   @map("oauth_access_secret")
+  oauthExpiresAt     DateTime? @map("oauth_expires_at")
+
+  // --- Forwarding (forward_alias) -----------------------------------------
+  /// Local part of the private address mail is forwarded to, e.g.
+  /// "acme.k3x9q2m7wd" for acme.k3x9q2m7wd@in.pratibha.tech. Unguessable,
+  /// because anyone who knows it can file mail into this workspace.
+  forwardToken      String?   @unique @map("forward_token")
+  /// Gmail proves a forwarding address by mailing it a code; the receiver
+  /// stores it here so the settings page can show it to the user.
+  forwardVerifyCode String?   @map("forward_verify_code")
+  forwardVerifyUrl  String?   @map("forward_verify_url")
+  forwardVerifyAt   DateTime? @map("forward_verify_at")
+
   /// Where candidates from this mailbox are filed. With autoRoute off this is
   /// the destination; with it on this is the fallback for mail that matches no
   /// open job. Either way, null leaves the connection idle rather than

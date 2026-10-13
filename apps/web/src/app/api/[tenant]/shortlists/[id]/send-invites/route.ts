@@ -1,3 +1,4 @@
+import { planAllows } from "@/lib/plan-features";
 import { NextRequest } from "next/server";
 import { Action, NotFoundError } from "@pratibha/shared";
 import { withTenantAuth } from "@/lib/authz";
@@ -59,7 +60,7 @@ export async function POST(
         where: { tenantId: ctx.tenant.id, status: "connected" },
         orderBy: { createdAt: "asc" },
       });
-      const fromAddress = outreachFromAddress(ctx.tenant.slug, ctx.tenant.name);
+      const fromAddress = outreachFromAddress(ctx.tenant.slug, ctx.tenant.name, planAllows(ctx.tenant, "white_label_emails"));
       const replyTo = connection?.address;
 
       // Looked up once for the whole batch rather than per candidate: it is the

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { adminPrisma } from "@pratibha/prisma";
+import { copyText } from "@/lib/copy";
 import "@/app/jobs-module.css";
 
 interface PageProps {
@@ -41,7 +42,7 @@ export default async function CareersPage({ params }: PageProps) {
   if (!tenant || tenant.status === "deleted") {
     return (
       <main style={{ maxWidth: 720, margin: "48px auto", padding: 24 }}>
-        <p>Careers page not found.</p>
+        <p>{copyText("copy.public.careers.not_found")}</p>
       </main>
     );
   }
@@ -63,7 +64,7 @@ export default async function CareersPage({ params }: PageProps) {
         ) : null}
         <div>
           <h1 style={{ margin: 0 }}>{tenant.name}</h1>
-          <p style={{ color: "var(--text-muted)", margin: "4px 0 0" }}>Careers</p>
+          <p style={{ color: "var(--text-muted)", margin: "4px 0 0" }}>{copyText("copy.public.careers.subtitle")}</p>
         </div>
       </header>
 
@@ -73,10 +74,10 @@ export default async function CareersPage({ params }: PageProps) {
 
       <hr style={{ border: 0, borderTop: "1px solid var(--border)", margin: "24px 0" }} />
 
-      <h2 style={{ fontSize: 18, margin: "0 0 12px" }}>Open roles</h2>
+      <h2 style={{ fontSize: 18, margin: "0 0 12px" }}>{copyText("copy.public.careers.open_roles")}</h2>
       {jobs.length === 0 ? (
         <p style={{ color: "var(--text-muted)" }}>
-          {paused ? "Applications are paused at the moment." : "No open roles right now. Check back soon."}
+          {paused ? copyText("copy.public.careers.paused") : copyText("copy.public.careers.no_roles", { company: tenant.name })}
         </p>
       ) : (
         <ul style={{ listStyle: "none", padding: 0, margin: 0, display: "flex", flexDirection: "column", gap: 10 }}>

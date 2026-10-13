@@ -6,6 +6,7 @@ import { createClient } from "@/lib/supabase/server";
 import { passwordMatches } from "@/lib/reauth";
 import { authDb } from "@/lib/auth-db";
 import { sendEmail } from "@/lib/email";
+import { emailChangeRequestedEmail } from "@/lib/copy-emails";
 import { z } from "zod";
 
 export const runtime = "nodejs";
@@ -75,17 +76,8 @@ export async function POST(
 
     // The OLD address is told, because that is the one a thief would be trying
     // to move away from. The new address gets GoTrue's confirmation link.
-    await sendEmail({
-      to: ctx.user.email,
-      subject: "A change of email address was requested on your Pratibha account",
-      body:
-        `Hello${ctx.user.name ? ` ${ctx.user.name}` : ""},\n\n` +
-        `Someone asked to change the email address on your Pratibha account ` +
-        `from ${ctx.user.email} to ${nextEmail}. It will not take effect until ` +
-        `the new address is confirmed.\n\n` +
-        `If this was not you, change your password now and contact your ` +
-        `workspace owner.\n`,
-    }).catch(() => {});
+    const email = emailChangeRequestedEmail({ name: ctx.user.name, oldEmail: ctx.user.email, newEmail: nextEmail });
+    await sendEmail({ to: ctx.user.email, subject: email.subject, body: email.body }).catch(() => {});
 
     return NextResponse.json({
       ok: true,

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import Time from "@/components/Time";
+import { useCopy } from "@/lib/copy-client";
 
 type Provider = "gmail" | "outlook" | "imap" | "forward_alias";
 
@@ -174,6 +175,7 @@ function CopyButton({ value }: { value: string }) {
 }
 
 export default function EmailSettingsPage({ params }: { params: { tenant: string } }) {
+  const t = useCopy();
   const { tenant } = params;
 
   const [connections, setConnections] = useState<EmailConnection[]>([]);
@@ -554,11 +556,10 @@ export default function EmailSettingsPage({ params }: { params: { tenant: string
         <div className="grid h-11 w-11 flex-none place-items-center rounded-2xl bg-gradient-to-br from-[var(--accent)] to-[var(--accent-hover)] text-white shadow-lg shadow-[var(--accent)]/25">
           <MailIcon />
         </div>
-        <h1 className="!mb-0">Email settings</h1>
+        <h1 className="!mb-0">{t("copy.portal.settings.email.title")}</h1>
       </div>
       <p className="muted mb-6">
-        Connect the mailboxes that receive applications — Gmail, Outlook, your company webmail, or forward mail to a
-        private Pratibha address. Pratibha reads new mail, extracts the CV, and creates a candidate automatically.
+        {t("copy.portal.settings.email.intro")}
       </p>
 
       {error && (

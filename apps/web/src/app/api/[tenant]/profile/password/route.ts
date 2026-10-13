@@ -5,7 +5,8 @@ import { handleApi } from "@/lib/api-errors";
 import { createClient } from "@/lib/supabase/server";
 import { passwordMatches } from "@/lib/reauth";
 import { sendEmail } from "@/lib/email";
-import { setting, settingText } from "@pratibha/shared/settings-runtime";
+import { passwordChangedEmail } from "@/lib/copy-emails";
+import { setting } from "@pratibha/shared/settings-runtime";
 import { z } from "zod";
 
 export const runtime = "nodejs";
@@ -100,18 +101,8 @@ export async function POST(
 
     // After the change, never before: a failed notification must not stop a
     // password change that has already happened.
-    const product = settingText("brand.product_name", "Pratibha");
-    await sendEmail({
-      to: ctx.user.email,
-      subject: `Your ${product} password was changed`,
-      body:
-        `Hello${ctx.user.name ? ` ${ctx.user.name}` : ""},\n\n` +
-        `The password on your ${product} account (${ctx.user.email}) was just changed, ` +
-        `and every other signed-in device was signed out.\n\n` +
-        `If this was you, there is nothing to do.\n\n` +
-        `If it was not, your account is at risk: reset your password immediately ` +
-        `and contact your workspace owner.\n`,
-    }).catch(() => {
+    const email = passwordChangedEmail({ name: ctx.user.name, email: ctx.user.email });
+    await sendEmail({ to: ctx.user.email, subject: email.subject, body: email.body }).catch(() => {
       // Logged by sendEmail. The change stands either way.
     });
 

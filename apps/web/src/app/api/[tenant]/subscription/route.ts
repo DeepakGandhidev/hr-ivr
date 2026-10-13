@@ -10,6 +10,7 @@ import { cashfreeConfig } from "@/lib/cashfree";
 import { syncMandate } from "@/lib/autopay";
 import { syncOrder } from "@/lib/checkout";
 import { adminPrisma } from "@pratibha/prisma";
+import { planEntitlements } from "@/lib/plan-features";
 
 export const runtime = "nodejs";
 
@@ -104,7 +105,15 @@ export async function GET(
         topUpPacks: packs,
         // Keyed by plan key: choosing one moves the workspace to that plan's
         // newest published version.
-        plans: plans.map((p) => ({ ...planView(p), id: p.key })),
+        plans: plans.map((p) => ({
+          ...planView(p),
+          id: p.key,
+          // Every catalogue feature and limit this plan includes (limits null
+          // is unlimited), from the admin panel's Plans page.
+          entitlements: planEntitlements({ status: "active", planId: p.id, plan: p, trial: null }),
+        })),
+        // What this workspace has now, the trial's allowances included.
+        entitlements: planEntitlements(ctx.tenant),
         // The UI says "no gateway configured" rather than offering a button
         // that cannot work.
         gateway: {

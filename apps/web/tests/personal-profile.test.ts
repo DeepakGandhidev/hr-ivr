@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { SETTINGS_BY_KEY } from "@pratibha/shared/settings-registry";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -63,7 +64,9 @@ describe("password change", () => {
 
   it("notifies the account", () => {
     expect(route).toContain("sendEmail");
-    expect(route).toContain("password was changed");
+    // The wording is admin-editable text, built by passwordChangedEmail.
+    expect(route).toContain("passwordChangedEmail(");
+    expect(SETTINGS_BY_KEY["copy.email.password_changed.subject"]?.default).toContain("password was changed");
   });
 
   // The notification must not be able to undo a change that already happened.

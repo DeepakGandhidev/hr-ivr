@@ -52,7 +52,7 @@ export function renderBrandedEmail(body: string, logoUrl: string, companyName: s
  * to be a domain verified with the mail provider — an unverified one is
  * rejected outright.
  */
-export function outreachFromAddress(tenantSlug: string, tenantName: string): string {
+export function outreachFromAddress(tenantSlug: string, tenantName: string, inCompanyName = true): string {
   // An explicit sender wins over the per-tenant address. Resend refuses any
   // From on a domain that is not verified in the account (403
   // validation_error), which makes every outbound email fail until DNS is set
@@ -63,13 +63,15 @@ export function outreachFromAddress(tenantSlug: string, tenantName: string): str
   // All three are read per send, so a change in the admin panel (Messages,
   // Senders) applies to the next email.
   const via = settingText("messages.sender_name", "Pratibha");
+  // A plan without "Emails sent in the company's name" sends as the product.
+  const display = inCompanyName ? `${tenantName} via ${via}` : via;
   const override = settingText("messages.from_override", "");
   if (override) {
-    return override.includes("<") ? override : `${tenantName} via ${via} <${override}>`;
+    return override.includes("<") ? override : `${display} <${override}>`;
   }
 
   const domain = settingText("messages.from_domain", "mail.pratibha.tech");
-  return `${tenantName} via ${via} <${tenantSlug}@${domain}>`;
+  return `${display} <${tenantSlug}@${domain}>`;
 }
 
 /**

@@ -1,8 +1,9 @@
+import { copyFor } from "@/lib/copy";
 import { NextRequest, NextResponse } from "next/server";
 import {
   Action,
   CANDIDATE_STATUSES,
-  CANDIDATE_STATUS_LABELS,
+  candidateStatusLabel,
   NotFoundError,
   ValidationError,
   writeAuditLog,
@@ -356,5 +357,6 @@ function statusOf(payload: unknown): CandidateStatus | null {
 }
 
 function labelFor(status: CandidateStatus): string {
-  return CANDIDATE_STATUS_LABELS[status];
+  // The admin panel's wording for the status (Text and emails), else the built-in name.
+  return candidateStatusLabel(status, copyFor(["copy.status."]));
 }

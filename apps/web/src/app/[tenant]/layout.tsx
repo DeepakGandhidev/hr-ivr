@@ -5,6 +5,8 @@ import { PAUSED_STATUSES, workspacePausedNotice } from "@/lib/authz";
 import { TenantNav } from "@/components/TenantNav";
 import { ActivateWorkspace } from "@/components/ActivateWorkspace";
 import { gstRatePercent } from "@pratibha/shared";
+import { copyFor, PORTAL_COPY_PREFIXES } from "@/lib/copy";
+import { CopyProvider } from "@/lib/copy-client";
 import "@/app/jobs-module.css";
 
 interface TenantLayoutProps {
@@ -38,13 +40,20 @@ export default async function TenantLayout({ children, params }: TenantLayoutPro
 
   // Signed up but not yet paid: the activation screen, and nothing else.
   if (member?.tenant.slug === tenant && member.tenant.status === "pending_payment") {
-    return <ActivateWorkspace tenant={tenant} name={member.tenant.name} isOwner={member.role === "owner"} gstRatePercent={gstRatePercent()} />;
+    return (
+      <CopyProvider copy={copyFor(PORTAL_COPY_PREFIXES)}>
+        <ActivateWorkspace tenant={tenant} name={member.tenant.name} isOwner={member.role === "owner"} gstRatePercent={gstRatePercent()} />
+      </CopyProvider>
+    );
   }
 
   return (
-    <div className="shell">
-      <TenantNav tenant={tenant} />
-      <main className="content">{children}</main>
-    </div>
+    // The admin panel's wording for every client screen in the portal.
+    <CopyProvider copy={copyFor(PORTAL_COPY_PREFIXES)}>
+      <div className="shell">
+        <TenantNav tenant={tenant} />
+        <main className="content">{children}</main>
+      </div>
+    </CopyProvider>
   );
 }

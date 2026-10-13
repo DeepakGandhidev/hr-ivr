@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import ThemeToggle from "@/components/ThemeToggle";
+import { useCopy } from "@/lib/copy-client";
 
 /** Mirrors the slug rules the API enforces, so the field cannot produce one it rejects. */
 function slugify(value: string) {
@@ -16,6 +17,7 @@ function slugify(value: string) {
 
 export default function SignupForm({ passwordMinLength }: { passwordMinLength: number }) {
   const router = useRouter();
+  const t = useCopy();
   const [companyName, setCompanyName] = useState("");
   const [slug, setSlug] = useState("");
   const [slugTouched, setSlugTouched] = useState(false);
@@ -33,11 +35,11 @@ export default function SignupForm({ passwordMinLength }: { passwordMinLength: n
     setError(null);
 
     if (password.length < passwordMinLength) {
-      setError(`Use a password of at least ${passwordMinLength} characters.`);
+      setError(t("copy.auth.signup.error_password_short", { min: passwordMinLength }));
       return;
     }
     if (!effectiveSlug) {
-      setError("Enter a workspace name.");
+      setError(t("copy.auth.signup.error_workspace_name"));
       return;
     }
 
@@ -57,7 +59,7 @@ export default function SignupForm({ passwordMinLength }: { passwordMinLength: n
 
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setError(data.message || "Signup failed");
+        setError(data.message || t("copy.auth.signup.error_failed"));
         return;
       }
 
@@ -80,16 +82,16 @@ export default function SignupForm({ passwordMinLength }: { passwordMinLength: n
           <strong style={{ fontSize: 15 }}>Pratibha</strong>
         </div>
 
-        <h1 style={{ fontSize: 21 }}>Create your workspace</h1>
+        <h1 style={{ fontSize: 21 }}>{t("copy.auth.signup.title")}</h1>
         <p className="muted" style={{ marginBottom: 22 }}>
-          Start screening candidates automatically.
+          {t("copy.auth.signup.subtitle")}
         </p>
 
         <form onSubmit={handleSubmit} className="stack">
           {error && <div className="notice notice-error">{error}</div>}
 
           <div>
-            <label htmlFor="company">Company name</label>
+            <label htmlFor="company">{t("copy.auth.signup.company_label")}</label>
             <input
               id="company"
               type="text"
@@ -101,7 +103,7 @@ export default function SignupForm({ passwordMinLength }: { passwordMinLength: n
           </div>
 
           <div>
-            <label htmlFor="slug">Workspace URL</label>
+            <label htmlFor="slug">{t("copy.auth.signup.slug_label")}</label>
             <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
               <span className="subtle" style={{ whiteSpace: "nowrap" }}>/</span>
               <input
@@ -113,11 +115,11 @@ export default function SignupForm({ passwordMinLength }: { passwordMinLength: n
                 required
               />
             </div>
-            <p className="subtle" style={{ marginTop: 5 }}>Lowercase letters, numbers and hyphens.</p>
+            <p className="subtle" style={{ marginTop: 5 }}>{t("copy.auth.signup.slug_help")}</p>
           </div>
 
           <div>
-            <label htmlFor="email">Your work email</label>
+            <label htmlFor="email">{t("copy.auth.signup.email_label")}</label>
             <input
               id="email"
               type="email"
@@ -130,7 +132,7 @@ export default function SignupForm({ passwordMinLength }: { passwordMinLength: n
           </div>
 
           <div>
-            <label htmlFor="password">Password</label>
+            <label htmlFor="password">{t("copy.auth.signup.password_label")}</label>
             <input
               id="password"
               type="password"
@@ -140,16 +142,16 @@ export default function SignupForm({ passwordMinLength }: { passwordMinLength: n
               minLength={passwordMinLength}
               required
             />
-            <p className="subtle" style={{ marginTop: 5 }}>At least {passwordMinLength} characters.</p>
+            <p className="subtle" style={{ marginTop: 5 }}>{t("copy.auth.signup.password_help", { min: passwordMinLength })}</p>
           </div>
 
           <button type="submit" className="primary" disabled={loading} style={{ width: "100%" }}>
-            {loading ? "Creating workspace…" : "Create workspace"}
+            {loading ? t("copy.auth.signup.submitting") : t("copy.auth.signup.submit")}
           </button>
         </form>
 
         <p className="muted" style={{ marginTop: 20, textAlign: "center", fontSize: 13 }}>
-          Already have an account? <Link href="/login">Log in</Link>
+          {t("copy.auth.signup.have_account")} <Link href="/login">{t("copy.auth.signup.login_link")}</Link>
         </p>
       </div>
     </main>

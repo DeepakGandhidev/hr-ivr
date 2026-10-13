@@ -24,6 +24,7 @@ export const PERMISSIONS = [
   "workspace.suspend",
   "workspace.delete",
   "workspace.members",
+  "workspace.edit",
   "pricing.edit",
   "pricing.publish",
   "coupons.manage",
@@ -85,6 +86,8 @@ export function refusalReason(role: AdminRole, permission: Permission): string {
       return `${who} cannot manage admins. Only an Owner can.`;
     case "settings.edit":
       return `${who} cannot change Platform settings. Only an Owner or Engineer can.`;
+    case "workspace.edit":
+      return `${who} cannot edit workspace details. Only an Owner or Engineer can.`;
     case "settings.owner":
       return `${who} cannot change API keys, billing or security settings. Only an Owner can.`;
     case "prompts.edit":

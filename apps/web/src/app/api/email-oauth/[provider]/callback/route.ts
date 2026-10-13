@@ -5,6 +5,7 @@ import { exchangeOAuthCode, oauthImapHost, type OAuthMailProvider } from "@prati
 import { withTenantAuth } from "@/lib/authz";
 import { checkImap } from "@/lib/imap";
 import { OAUTH_COOKIE, openOAuthState, publicAppUrl } from "@/lib/email-oauth";
+import { assertPlanAllows, assertWithinPlanLimit } from "@/lib/plan-features";
 
 export const runtime = "nodejs";
 
@@ -111,6 +112,17 @@ export async function GET(request: NextRequest, { params }: { params: { provider
       if (existing) {
         await tx.emailConnection.update({ where: { id: existing.id }, data: credentials });
       } else {
+        // Checked again here, not only when sign in started: the plan or the
+        // mailbox count can change while the user is on the consent screen.
+        // A reconnect (above) is never refused.
+        assertPlanAllows(ctx.tenant, "gmail_outlook_signin", "Gmail and Outlook sign in is not included in your plan.");
+        if (state.autoRoute) {
+          assertPlanAllows(ctx.tenant, "auto_route_mailboxes", "Auto routing is not included in your plan. Choose the one job this mailbox files into.");
+        }
+        const mailboxes = await tx.emailConnection.count({ where: { tenantId: ctx.tenant.id } });
+        assertWithinPlanLimit(ctx.tenant, "mailboxes", mailboxes, 1, (max) =>
+          `Your plan allows ${max} connected ${max === 1 ? "mailbox" : "mailboxes"}. Disconnect one or upgrade your plan to add another.`
+        );
         await tx.emailConnection.create({
           data: {
             tenantId: ctx.tenant.id,

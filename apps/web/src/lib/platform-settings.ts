@@ -83,6 +83,11 @@ const KEYS: Record<string, keyof PlatformSettings> = {
  * existing callers need no change.
  */
 export async function platformSettings(): Promise<PlatformSettings> {
+  return platformSettingsNow();
+}
+
+/** platformSettings(), synchronously: the runtime's copy is already in memory. */
+export function platformSettingsNow(): PlatformSettings {
   const out: PlatformSettings = { ...DEFAULTS };
   for (const [key, field] of Object.entries(KEYS)) {
     const value = setting(key);
@@ -99,6 +104,25 @@ export function planClearsGate(planKey: string | null | undefined, gate: string)
   const need = TIERS.indexOf(gate);
   const have = TIERS.indexOf(planKey ?? "");
   return need === -1 || (have !== -1 && have >= need);
+}
+
+/**
+ * The gate.* platform setting that decides a gated feature for a plan with no
+ * saved value of its own (see plan-features.ts). The legacy plans.features
+ * `portalPosts: false` switch still wins over the gate, as it always has.
+ */
+export function legacyGateAllows(
+  gateKey: "gate.portal_posts" | "gate.interview_tuning",
+  plan: { key?: string | null; features?: unknown } | null | undefined,
+  planId?: string
+): boolean {
+  const s = platformSettingsNow();
+  if (gateKey === "gate.portal_posts") {
+    const f = (plan?.features ?? {}) as Record<string, unknown>;
+    if (f && f.portalPosts === false) return false;
+    return planClearsGate(plan?.key ?? planId, s.portalPostsGate);
+  }
+  return planClearsGate(plan?.key ?? planId, s.interviewTuningGate);
 }
 
 /** I31: the plan card's constants, from DB config. */

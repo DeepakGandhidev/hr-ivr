@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { copyText, useToast } from "@/components/Toast";
 import { COMPANY_COPY, gstinMismatchWarning, gstinValidLine } from "@/lib/company-copy";
+import { useCopy } from "@/lib/copy-client";
 
 interface Profile {
   legalName: string | null;
@@ -53,6 +54,7 @@ const PIN_PATTERN = /^[1-9][0-9]{5}$/;
  * Interview settings, and each side says so.
  */
 export default function CompanyProfilePage({ params }: { params: { tenant: string } }) {
+  const t = useCopy();
   const { tenant } = params;
   const toast = useToast();
 
@@ -214,8 +216,8 @@ export default function CompanyProfilePage({ params }: { params: { tenant: strin
   return (
     <form className="jm" onSubmit={save} style={{ display: "flex", flexDirection: "column", gap: 18, maxWidth: 1040 }}>
       <div>
-        <h1>Company profile</h1>
-        <p className="cp-sub">Your company as it appears to candidates and on invoices.</p>
+        <h1>{t("copy.portal.settings.company.title")}</h1>
+        <p className="cp-sub">{t("copy.portal.settings.company.intro")}</p>
       </div>
 
       {error && <div className="notice notice-error" role="alert">{error}</div>}

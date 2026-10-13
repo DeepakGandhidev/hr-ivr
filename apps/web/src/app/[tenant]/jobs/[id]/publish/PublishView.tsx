@@ -6,6 +6,7 @@ import { JobShellError, JobTabHeader, JobTabs, PublishChip, useJobSummary } from
 import { markdownToPlain } from "@/components/Markdown";
 import Time from "@/components/Time";
 import { copyText, useToast } from "@/components/Toast";
+import { useCopy } from "@/lib/copy-client";
 
 interface JobPost {
   id: string;
@@ -113,6 +114,7 @@ export default function PublishView({
   /** brand.whatsapp_share_text: what sits between the title and the link. */
   whatsappShareText: string;
 }) {
+  const t = useCopy();
   const { summary, error: summaryError, refresh } = useJobSummary();
   const [job, setJob] = useState<Job | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -222,7 +224,7 @@ export default function PublishView({
 
   return (
     <div className="jm">
-      <JobTabHeader title="Publish" intro="Make this role public so candidates can find and apply to it." />
+      <JobTabHeader title={t("copy.portal.job.tab_publish")} intro={t("copy.portal.job.publish.intro")} />
       <JobTabs active="publish" />
 
       {error && <div className="notice notice-error">{error}</div>}

@@ -1,5 +1,6 @@
 import { DEFAULT_SCREENING_THRESHOLD, interviewDefaults, SUPPORTED_LANGUAGES } from "@pratibha/shared";
-import { planClearsGate, platformSettings } from "@/lib/platform-settings";
+import { planAllows } from "@/lib/plan-features";
+import { platformSettings } from "@/lib/platform-settings";
 import { ACTIVE_CANDIDATE } from "@/lib/candidates";
 import type { TenantTransactionClient } from "@/lib/authz";
 import { describeCallWindows } from "@/lib/format";
@@ -355,14 +356,16 @@ export interface DbConfig {
  */
 export async function dbConfigFor(tx: Tx, planId: string): Promise<DbConfig> {
   const [plan, settings] = await Promise.all([
-    tx.plan.findUnique({ where: { id: planId }, select: { key: true, features: true } }).catch(() => null),
+    tx.plan.findUnique({ where: { id: planId }, select: { key: true, features: true, limits: true } }).catch(() => null),
     platformSettings(),
   ]);
   const f = (plan?.features ?? {}) as Record<string, unknown>;
   const planGap = Number(f.reportScoreGapThreshold);
   return {
     scoreGapThreshold: Number.isFinite(planGap) && planGap > 0 ? planGap : settings.scoreGapThreshold,
-    portalPosts: f.portalPosts === false ? false : planClearsGate(plan?.key ?? planId, settings.portalPostsGate),
+    // The plan's own portal_posts switch when the admin panel set one, else
+    // the old rules (portalPosts: false, then the platform gate).
+    portalPosts: planAllows({ status: "active", planId, plan }, "portal_posts"),
   };
 }
 

@@ -1,3 +1,4 @@
+import { planAllows } from "@/lib/plan-features";
 import { NextRequest, NextResponse } from "next/server";
 import { Action, NotFoundError, ValidationError, writeAuditLog } from "@pratibha/shared";
 import { adminPrisma, type PrismaClient } from "@pratibha/prisma";
@@ -82,7 +83,7 @@ export async function POST(
       to: candidate.email,
       subject,
       body,
-      from: outreachFromAddress(ctx.tenant.slug, ctx.tenant.name),
+      from: outreachFromAddress(ctx.tenant.slug, ctx.tenant.name, planAllows(ctx.tenant, "white_label_emails")),
       ...(logoUrl ? { logoUrl } : {}),
       ...(connection?.address ? { replyTo: connection.address } : {}),
     });

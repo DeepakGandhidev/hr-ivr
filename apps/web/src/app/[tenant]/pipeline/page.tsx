@@ -6,6 +6,7 @@ import ActionMenu, { type ActionMenuItem } from "@/components/ActionMenu";
 import Dialog from "@/components/Dialog";
 import ScreeningAnalysisDialog, { shortDate } from "@/components/ScreeningAnalysisDialog";
 import { useToast } from "@/components/Toast";
+import { useCopy } from "@/lib/copy-client";
 import { displayName, NO_JOB_ROUTING } from "@/lib/candidates";
 
 type View = "all" | "no_job" | "no_phone" | "awaiting" | "not_applications" | "archived";
@@ -81,6 +82,7 @@ export default function PipelinePage({ params }: { params: { tenant: string } })
   const { tenant } = params;
   const toast = useToast(4000);
 
+  const t = useCopy();
   const [view, setView] = useState<View>("all");
   const [jobId, setJobId] = useState("");
   const [query, setQuery] = useState("");
@@ -230,8 +232,8 @@ export default function PipelinePage({ params }: { params: { tenant: string } })
     <div className="jm pl">
       <div className="pl-head">
         <div>
-          <h1>Pipeline</h1>
-          <p className="muted">Every application that arrived, newest first, and the ones that need a hand from you.</p>
+          <h1>{t("copy.portal.pipeline.title")}</h1>
+          <p className="muted">{t("copy.portal.pipeline.intro")}</p>
         </div>
         {data && (
           <div className="pl-mode">
@@ -254,8 +256,7 @@ export default function PipelinePage({ params }: { params: { tenant: string } })
               </button>
             </div>
             <p className="pl-mode-line">
-              Auto screens matched applications as they arrive. Manual queues them for you. {data.usage.used} of{" "}
-              {data.usage.allowance} screenings used this month.
+              {t("copy.portal.pipeline.mode_line", { used: data.usage.used, allowance: data.usage.allowance })}
             </p>
           </div>
         )}
@@ -358,7 +359,7 @@ export default function PipelinePage({ params }: { params: { tenant: string } })
         !error && <p className="muted">Loading…</p>
       ) : rows.length === 0 ? (
         <div className="jm-card empty">
-          <p>{q || jobId ? "Nothing matches this search." : "Nothing here."}</p>
+          <p>{q || jobId ? t("copy.portal.pipeline.no_match") : t("copy.portal.pipeline.empty")}</p>
         </div>
       ) : (
         <div className="jm-card flush">

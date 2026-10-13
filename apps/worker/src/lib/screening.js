@@ -6,6 +6,7 @@ import { splitSentences, takeSentences } from '../utils/speech.js';
 import { cvList } from './cv.js';
 import { assembleInterviewPrompt, interviewOptionsFrom } from '@pratibha/shared';
 import { liveAnthropicClient } from './anthropicClient.js';
+import { aiStep, interviewMinutes, languagesSpoken } from './toolExecutor.js';
 
 // Turns kept per call (calls.max_history_turns, 40 by default). A screening
 // runs six to ten questions, and a candidate may refer back to something they
@@ -121,17 +122,44 @@ export function makeDisclosure(session, { personalise = true } = {}) {
  * which tools exist; this says what to do with the turn. Without it the model
  * infers the stage from tool names alone and tends to restart the conversation
  * from the top.
+ *
+ * The wording is the ai_steps.stage.* settings, read per turn. CONSENT_TIME
+ * states this call's real interview length ({minutes}) rather than a fixed
+ * "ten to fifteen minutes", which was wrong for any job not that long.
  */
 const STAGE_GUIDANCE = {
-  [STATES.IDENTIFY]: 'Their number is not on the shortlist. Ask which email address they applied with, then pass exactly what they say to provide_email.',
-  [STATES.VERIFY_EMAIL]:
-    'A greeting has been spoken and you are confirming who the caller is. Ask which email address they applied with, then pass exactly what they say to confirm_email. ' +
-    'You have not been told their name and must not use one, or ask them to confirm a name. Never read the address on file aloud, never spell any part of it, and never hint at it - they must produce it. Ask once, warmly, in one sentence.',
-  [STATES.LANGUAGE_SELECT]: 'Ask which language they would like: English, Hindi, or Hinglish. Then call select_language.',
-  [STATES.CONSENT_TIME]: 'Ask whether now is a good time and say the call takes about ten to fifteen minutes.',
-  [STATES.CONSENT_RECORDING]: 'Ask for permission to record before any interview question.',
-  [STATES.CANDIDATE_QA]: 'Invite any questions they have about the role or the process.'
+  [STATES.IDENTIFY]: 'ai_steps.stage.identify',
+  [STATES.VERIFY_EMAIL]: 'ai_steps.stage.verify_email',
+  [STATES.LANGUAGE_SELECT]: 'ai_steps.stage.language_select',
+  [STATES.CONSENT_TIME]: 'ai_steps.stage.consent_time',
+  [STATES.CONSENT_RECORDING]: 'ai_steps.stage.consent_recording',
+  [STATES.CANDIDATE_QA]: 'ai_steps.stage.candidate_qa'
 };
+
+/** The WHAT THIS TURN IS FOR guidance for the call's current stage, or null. */
+export function stageGuidance(session) {
+  // With candidate questions switched off, the last stage only closes.
+  if (session.state === STATES.CANDIDATE_QA && !interviewSettings(session).candidateQuestions) {
+    return aiStep('ai_steps.stage.close_only');
+  }
+  const key = STAGE_GUIDANCE[session.state];
+  return key
+    ? aiStep(key, { languages: languagesSpoken(), minutes: interviewMinutes(session) })
+    : null;
+}
+
+const LANGUAGE_HINTS = {
+  en: 'ai_steps.stage.language_hint_en',
+  hi: 'ai_steps.stage.language_hint_hi',
+  hinglish: 'ai_steps.stage.language_hint_hinglish'
+};
+
+/** The interviewer prompt's language line for the chosen language (English until one is). */
+export function languageHintFor(language) {
+  // Anything other than Hindi was conducted in Hinglish before; kept.
+  const key = !language || language === 'en' ? LANGUAGE_HINTS.en : (LANGUAGE_HINTS[language] ?? LANGUAGE_HINTS.hinglish);
+  return `- ${aiStep(key)}`;
+}
 
 export class ScreeningAgent {
   constructor(config, logger, toolExecutor) {
@@ -171,9 +199,7 @@ export class ScreeningAgent {
     // under more than one brand.
     const tenantName =
       session.interviewProtocol?.companyName ?? session.tenant?.name ?? 'the hiring team';
-    const languageHint = session.language && session.language !== 'en'
-      ? `- Conduct this conversation in ${session.language === 'hi' ? 'Hindi' : 'Hinglish (Hindi words in Roman script, mixed with English)'}.`
-      : '- Conduct this conversation in English (Indian). Use simple words because the line is noisy.';
+    const languageHint = languageHintFor(session.language);
 
     const afterCore = [];
     const verified = session.candidate && session.job && identityConfirmed(session);
@@ -184,8 +210,7 @@ export class ScreeningAgent {
     // say it out loud.
     if (session.candidate && session.job && !identityConfirmed(session)) {
       afterCore.push(`WHO YOU ARE SPEAKING TO
-Not yet established. Their number matches someone on the shortlist, but that only identifies the phone, not the person holding it.
-You do NOT know their name, employer, or anything on their CV, and you must not guess or imply any of it. Do not use a name at all this turn.
+${aiStep('ai_steps.stage.unverified_caller')}
 Applying for: ${session.job.title}`);
     }
 
@@ -237,14 +262,11 @@ Education: ${cvList(cv.education).join('; ') || 'not extracted'}`);
       ? `\nYou have asked ${session.questionsAsked} question${session.questionsAsked === 1 ? '' : 's'} of a planned ${settings.minQuestions}-${settings.maxQuestions}.` +
         (remaining !== null ? ` About ${remaining} minute${remaining === 1 ? '' : 's'} of the interview remain.` : '') +
         (session.questionsAsked >= settings.maxQuestions || remaining === 0
-          ? ' Wrap up now and call finish_screening.'
+          ? ` ${aiStep('ai_steps.stage.screen_wrap_up')}`
           : '')
       : '';
 
-    // With candidate questions switched off, the last stage only closes.
-    const stage = session.state === STATES.CANDIDATE_QA && !settings.candidateQuestions
-      ? 'Screening is finished. Close the call now as your closing instructions say, then call end_call.'
-      : STAGE_GUIDANCE[session.state];
+    const stage = stageGuidance(session);
     if (stage) parts.push(`WHAT THIS TURN IS FOR\n${stage}`);
 
     parts.push(`CURRENT STAGE OF THE CALL: ${session.state}${progress}

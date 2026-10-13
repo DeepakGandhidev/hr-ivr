@@ -1,6 +1,7 @@
 import { appUrl as publicAppUrlFor } from "@/lib/app-url";
 import { settingText } from "@pratibha/shared/settings-runtime";
 import { sendAsTenant } from "@/lib/email";
+import { copyText } from "@/lib/copy";
 import type { TenantTransactionClient } from "@/lib/authz";
 
 /**
@@ -45,6 +46,27 @@ export function shortlistSubject(input: Pick<ShortlistNotificationInput, "candid
 }
 
 /**
+ * The body, from the admin panel's wording (Text and emails, Email: shortlist
+ * ready) with the built-in lines as defaults.
+ */
+export function shortlistBody(
+  input: Pick<ShortlistNotificationInput, "candidateName" | "jobTitle" | "score" | "reasonSummary" | "tenantName">,
+  link: string
+): string {
+  const product = settingText("brand.product_name", "Pratibha");
+  return [
+    copyText("copy.email.shortlist.intro", { candidate: input.candidateName, score: input.score, job: input.jobTitle }),
+    "",
+    input.reasonSummary,
+    "",
+    copyText("copy.email.shortlist.action"),
+    link,
+    "",
+    copyText("copy.email.shortlist.signoff", { product, company: input.tenantName }),
+  ].join("\n");
+}
+
+/**
  * Tell the team a candidate cleared screening and needs their approval.
  *
  * Never throws: a notification that fails must not roll back or fail the
@@ -77,16 +99,7 @@ export async function notifyCandidateShortlisted(
     const link = `${appUrl}/${input.tenantSlug}/jobs/${input.jobId}/shortlist`;
 
     const subject = shortlistSubject(input);
-    const body = [
-      `${input.candidateName} scored ${input.score} against ${input.jobTitle} and is now on the draft shortlist.`,
-      "",
-      input.reasonSummary,
-      "",
-      "They have not been contacted. Approve the shortlist and press Request interview to send them an invite:",
-      link,
-      "",
-      `— ${settingText("brand.product_name", "Pratibha")}, for ${input.tenantName}`,
-    ].join("\n");
+    const body = shortlistBody(input, link);
 
     let notified = 0;
     let firstError: string | undefined;

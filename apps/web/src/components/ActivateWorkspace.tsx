@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { formatInr } from "@pratibha/shared";
 import { openSubscriptionCheckout } from "@/lib/cashfree-checkout";
+import { useCopy } from "@/lib/copy-client";
 
 interface PublicPlan {
   key: "starter" | "growth" | "scale";
@@ -20,6 +21,7 @@ interface PublicPlan {
  * pricing feed, the same one the website reads, so the two cannot disagree.
  */
 export function ActivateWorkspace({ tenant, name, isOwner, gstRatePercent = 18 }: { tenant: string; name: string; isOwner: boolean; gstRatePercent?: number }) {
+  const t = useCopy();
   const [plans, setPlans] = useState<PublicPlan[]>([]);
   const [plan, setPlan] = useState<PublicPlan["key"]>("starter");
   const [phone, setPhone] = useState("");
@@ -31,8 +33,8 @@ export function ActivateWorkspace({ tenant, name, isOwner, gstRatePercent = 18 }
     fetch("/api/public/pricing")
       .then((r) => r.json())
       .then((body) => setPlans(body.plans ?? []))
-      .catch(() => setError("Could not load plans. Refresh to try again."));
-  }, []);
+      .catch(() => setError(t("copy.portal.activate.error_plans")));
+  }, [t]);
 
   // Back from Cashfree: confirm the payment, then let them in.
   useEffect(() => {
@@ -50,18 +52,18 @@ export function ActivateWorkspace({ tenant, name, isOwner, gstRatePercent = 18 }
       }
       if (body.lastAttempt === "failed") {
         setChecking(false);
-        setError("The payment did not go through. Try again, or use another UPI app or card.");
+        setError(t("copy.portal.activate.error_payment_failed"));
         window.history.replaceState(null, "", window.location.pathname);
         return;
       }
       if (tries < 10) setTimeout(check, 3000);
       else {
         setChecking(false);
-        setError("We have not heard back from your bank yet. This page will open your workspace once it confirms; refresh in a minute.");
+        setError(t("copy.portal.activate.error_bank_pending"));
       }
     };
     void check();
-  }, [tenant]);
+  }, [tenant, t]);
 
   async function pay(e: React.FormEvent) {
     e.preventDefault();
@@ -75,7 +77,7 @@ export function ActivateWorkspace({ tenant, name, isOwner, gstRatePercent = 18 }
       });
       const body = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setError(body.message || "Could not start the payment");
+        setError(body.message || t("copy.portal.activate.error_start"));
         return;
       }
       if (body.redirectUrl) {
@@ -97,18 +99,17 @@ export function ActivateWorkspace({ tenant, name, isOwner, gstRatePercent = 18 }
   return (
     <main className="auth-wrap">
       <div className="auth-card" style={{ maxWidth: 560 }}>
-        <h1 style={{ fontSize: 21 }}>Activate {name}</h1>
+        <h1 style={{ fontSize: 21 }}>{t("copy.portal.activate.title", { company: name })}</h1>
         {checking ? (
-          <p className="muted">Confirming your payment with the bank…</p>
+          <p className="muted">{t("copy.portal.activate.checking")}</p>
         ) : !isOwner ? (
           <p className="muted">
-            This workspace opens once its owner pays for the first month. Ask them to sign in and finish activation.
+            {t("copy.portal.activate.not_owner")}
           </p>
         ) : (
           <>
             <p className="muted" style={{ marginBottom: 18 }}>
-              Choose a plan and pay for the first month. The same step sets up AutoPay, so each month renews on its own
-              after your bank&apos;s pre-debit notice. You can change plan or turn AutoPay off any time.
+              {t("copy.portal.activate.intro")}
             </p>
             <form onSubmit={pay} className="stack">
               {error && <div className="notice notice-error">{error}</div>}
@@ -145,7 +146,7 @@ export function ActivateWorkspace({ tenant, name, isOwner, gstRatePercent = 18 }
                 ))}
               </div>
               <div>
-                <label htmlFor="activate-phone">Mobile number</label>
+                <label htmlFor="activate-phone">{t("copy.portal.activate.phone_label")}</label>
                 <input
                   id="activate-phone"
                   type="tel"
@@ -156,13 +157,17 @@ export function ActivateWorkspace({ tenant, name, isOwner, gstRatePercent = 18 }
                   onChange={(e) => setPhone(e.target.value)}
                   required
                 />
-                <p className="subtle" style={{ marginTop: 5 }}>Your bank sends AutoPay approvals and pre-debit notices here.</p>
+                <p className="subtle" style={{ marginTop: 5 }}>{t("copy.portal.activate.phone_help")}</p>
               </div>
               <button type="submit" className="primary" disabled={busy || !chosen} style={{ width: "100%" }}>
-                {busy ? "Opening Cashfree…" : chosen ? `Pay ${formatInr(totalPaise)} and activate` : "Pay and activate"}
+                {busy
+                  ? t("copy.portal.activate.submitting")
+                  : chosen
+                    ? t("copy.portal.activate.submit_amount", { amount: formatInr(totalPaise) })
+                    : t("copy.portal.activate.submit")}
               </button>
               <p className="subtle" style={{ margin: 0, fontSize: 12, textAlign: "center" }}>
-                Includes {gstRatePercent}% GST. Secure payment by Cashfree with UPI AutoPay or card.
+                {t("copy.portal.activate.footer", { gst: gstRatePercent })}
               </p>
             </form>
           </>

@@ -2,9 +2,11 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { useCopy } from "@/lib/copy-client";
 
 export default function VerifyEmailPage() {
   const router = useRouter();
+  const t = useCopy();
   const [code, setCode] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -23,7 +25,7 @@ export default function VerifyEmailPage() {
 
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setError(data.message || "Verification failed");
+        setError(data.message || t("copy.auth.verify.error_failed"));
         return;
       }
 
@@ -36,11 +38,11 @@ export default function VerifyEmailPage() {
 
   return (
     <main style={{ maxWidth: 420, margin: "48px auto", padding: 24 }}>
-      <div className="page-head"><h1>Verify your email</h1></div>
+      <div className="page-head"><h1>{t("copy.auth.verify.title")}</h1></div>
       <form onSubmit={handleSubmit}>
         {error && <div className="notice notice-error" style={{ marginBottom: 16 }}>{error}</div>}
         <div style={{ marginBottom: 16 }}>
-          <label htmlFor="code">Verification code</label>
+          <label htmlFor="code">{t("copy.auth.verify.code_label")}</label>
           <input
             id="code"
             type="text"
@@ -51,7 +53,7 @@ export default function VerifyEmailPage() {
           />
         </div>
         <button type="submit" disabled={loading} className="primary">
-          {loading ? "Verifying..." : "Verify"}
+          {loading ? t("copy.auth.verify.submitting") : t("copy.auth.verify.submit")}
         </button>
       </form>
     </main>

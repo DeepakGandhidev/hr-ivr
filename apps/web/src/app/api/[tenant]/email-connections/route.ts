@@ -8,6 +8,7 @@ import { withTenantAuth } from "@/lib/authz";
 import { handleApi } from "@/lib/api-errors";
 import { checkImap, deriveImapDefaults } from "@/lib/imap";
 import { redactConnection } from "@/lib/email-connection";
+import { assertPlanAllows, assertWithinPlanLimit, planAllows, planLimit } from "@/lib/plan-features";
 
 // ImapFlow is a Node socket client; this route cannot run on the edge runtime.
 export const runtime = "nodejs";
@@ -41,6 +42,14 @@ export async function GET(
           gmailOAuth: oauthConfigured("gmail"),
           outlookOAuth: oauthConfigured("outlook"),
           inboundDomain: inboundDomain(),
+        },
+        // What the plan includes, so the panel can explain a refusal before it
+        // happens. mailboxLimit null is unlimited.
+        plan: {
+          autoRoute: planAllows(ctx.tenant, "auto_route_mailboxes"),
+          forwarding: planAllows(ctx.tenant, "email_forwarding"),
+          signIn: planAllows(ctx.tenant, "gmail_outlook_signin"),
+          mailboxLimit: planLimit(ctx.tenant, "mailboxes"),
         },
       };
     })
@@ -76,6 +85,17 @@ export async function POST(
       if (input.provider === "gmail" || input.provider === "outlook") {
         throw new ValidationError("Use the Sign in button to connect Gmail or Outlook.");
       }
+
+      if (input.provider === "forward_alias") {
+        assertPlanAllows(ctx.tenant, "email_forwarding", "Connecting by forwarding address is not included in your plan.");
+      }
+      if (input.autoRoute) {
+        assertPlanAllows(ctx.tenant, "auto_route_mailboxes", "Auto routing is not included in your plan. Choose the one job this mailbox files into.");
+      }
+      const mailboxes = await tx.emailConnection.count({ where: { tenantId: ctx.tenant.id } });
+      assertWithinPlanLimit(ctx.tenant, "mailboxes", mailboxes, 1, (max) =>
+        `Your plan allows ${max} connected ${max === 1 ? "mailbox" : "mailboxes"}. Disconnect one or upgrade your plan to add another.`
+      );
 
       let imapData = {};
       let forwardData = {};

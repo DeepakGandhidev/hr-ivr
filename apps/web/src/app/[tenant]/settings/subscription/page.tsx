@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { formatInr } from "@pratibha/shared";
 import { openPaymentCheckout, openSubscriptionCheckout } from "@/lib/cashfree-checkout";
+import { useCopy, useRichCopy } from "@/lib/copy-client";
 
 interface Plan {
   id: string;
@@ -60,6 +61,8 @@ interface Payload {
  * know, comes after.
  */
 export default function SubscriptionPage({ params }: { params: { tenant: string } }) {
+  const t = useCopy();
+  const rich = useRichCopy();
   const { tenant } = params;
 
   const [data, setData] = useState<Payload | null>(null);
@@ -199,7 +202,7 @@ export default function SubscriptionPage({ params }: { params: { tenant: string 
   return (
     <div className="dash" style={{ maxWidth: 860 }}>
       <div className="page-head">
-        <h1>Subscription</h1>
+        <h1>{t("copy.portal.subscription.title")}</h1>
       </div>
 
       {error && <div className="notice notice-error" style={{ marginBottom: 16 }}>{error}</div>}
@@ -208,7 +211,7 @@ export default function SubscriptionPage({ params }: { params: { tenant: string 
       {/* ---- The meter, first and largest --------------------------------- */}
       <section className="card meter-hero" style={{ marginBottom: 16 }}>
         {minutes.limit === null ? (
-          <p className="muted" style={{ margin: 0 }}>This plan has no minute limit.</p>
+          <p className="muted" style={{ margin: 0 }}>{t("copy.portal.subscription.no_limit")}</p>
         ) : (
           <>
             <div className="meter-figure">
@@ -233,12 +236,12 @@ export default function SubscriptionPage({ params }: { params: { tenant: string 
 
             {data.overageMinutes > 0 && (
               <div className="notice notice-error" style={{ marginTop: 12 }}>
-                {data.overageMinutes} minutes used beyond your plan this period.
+                {t("copy.portal.subscription.overage", { minutes: data.overageMinutes })}
               </div>
             )}
             {minutes.level === "warning" && (
               <div className="notice notice-info" style={{ marginTop: 12 }}>
-                You have used {Math.round(pct)}% of your minutes.
+                {t("copy.portal.subscription.usage_warning", { percent: Math.round(pct) })}
               </div>
             )}
           </>
@@ -247,9 +250,10 @@ export default function SubscriptionPage({ params }: { params: { tenant: string 
 
       {subscription.cancelRequestedAt && (
         <div className="notice notice-error" style={{ marginBottom: 16 }}>
-          <strong>Scheduled to end</strong> on{" "}
-          {new Date(subscription.periodEnd).toLocaleDateString("en-IN")}. Your data
-          becomes read-only then and is deleted {data.retentionDays ?? 30} days later.
+          {rich("copy.portal.subscription.cancel_scheduled", {
+            date: new Date(subscription.periodEnd).toLocaleDateString("en-IN"),
+            days: data.retentionDays ?? 30,
+          })}
           {data.canManage && (
             <button
               className="sm"
@@ -259,7 +263,7 @@ export default function SubscriptionPage({ params }: { params: { tenant: string 
                 act(`/api/${tenant}/subscription/cancel`, { method: "DELETE" }, "Cancellation reversed.")
               }
             >
-              Keep my subscription
+              {t("copy.portal.subscription.keep_button")}
             </button>
           )}
         </div>
@@ -268,7 +272,7 @@ export default function SubscriptionPage({ params }: { params: { tenant: string 
       {needsPhone && (
         // Cashfree needs a mobile number for every payment; asked once, kept.
         <section className="card" style={{ marginBottom: 16 }}>
-          <label htmlFor="pay-phone" style={{ fontWeight: 600 }}>Mobile number for payments</label>
+          <label htmlFor="pay-phone" style={{ fontWeight: 600 }}>{t("copy.portal.subscription.phone_label")}</label>
           <input
             id="pay-phone"
             type="tel"
@@ -280,14 +284,14 @@ export default function SubscriptionPage({ params }: { params: { tenant: string 
             style={{ maxWidth: 240, display: "block", marginTop: 6 }}
           />
           <p className="subtle field-hint" style={{ marginBottom: 0 }}>
-            Used by Cashfree for payment confirmations. Enter it once before buying a plan or minutes.
+            {t("copy.portal.subscription.phone_help")}
           </p>
         </section>
       )}
 
       {/* ---- Plan --------------------------------------------------------- */}
       <section className="card" style={{ marginBottom: 16 }}>
-        <h3 style={{ marginTop: 0 }}>Plan</h3>
+        <h3 style={{ marginTop: 0 }}>{t("copy.portal.subscription.plan_heading")}</h3>
         <div className="plan-grid">
           {data.plans.map((plan) => {
             // Plans on sale are keyed by plan; the workspace may be on an older,
@@ -308,12 +312,12 @@ export default function SubscriptionPage({ params }: { params: { tenant: string 
                   <li>{plan.limits.roles === null ? "Unlimited roles" : `${plan.limits.roles} roles`}</li>
                 </ul>
                 {current && !onTrial ? (
-                  <span className="badge badge-accent">Current plan</span>
+                  <span className="badge badge-accent">{t("copy.portal.subscription.current_plan")}</span>
                 ) : (
                   <button
                     className="sm"
                     disabled={!data.canManage || busy}
-                    title={data.canManage ? undefined : "Only the workspace owner can change the plan"}
+                    title={data.canManage ? undefined : t("copy.portal.subscription.owner_only")}
                     onClick={() =>
                       buy(`/api/${tenant}/subscription/plan`, { planId: plan.id })
                     }
@@ -329,18 +333,17 @@ export default function SubscriptionPage({ params }: { params: { tenant: string 
 
       {/* ---- Payment ------------------------------------------------------ */}
       <section className="card" style={{ marginBottom: 16 }}>
-        <h3 style={{ marginTop: 0 }}>Payment method</h3>
+        <h3 style={{ marginTop: 0 }}>{t("copy.portal.subscription.payment_heading")}</h3>
         {!data.gateway.canCharge ? (
           // Said rather than hidden: a disabled button with no explanation
           // reads as broken.
           <p className="subtle" style={{ margin: 0 }}>
-            No payment gateway is connected yet. Plan changes are recorded here
-            and actioned by the Pratibha team.
+            {t("copy.portal.subscription.no_gateway")}
           </p>
         ) : (
           <>
             {data.methods.filter((m) => m.mandateStatus !== "revoked").length === 0 ? (
-              <p className="subtle" style={{ marginTop: 0 }}>No payment method saved.</p>
+              <p className="subtle" style={{ marginTop: 0 }}>{t("copy.portal.subscription.no_method")}</p>
             ) : (
               <ul className="method-list">
                 {data.methods
@@ -392,13 +395,12 @@ export default function SubscriptionPage({ params }: { params: { tenant: string 
                   style={{ maxWidth: 240 }}
                 />
                 <button type="submit" className="sm primary" disabled={busy || !autopayPhone.trim()}>
-                  Set up AutoPay
+                  {t("copy.portal.subscription.autopay_button")}
                 </button>
               </form>
             )}
             <p className="subtle field-hint" style={{ marginBottom: 0 }}>
-              Authorise once with UPI AutoPay, eNACH or a card. Each renewal is charged a few days
-              before the period ends, after your bank sends a pre-debit notice.
+              {t("copy.portal.subscription.autopay_help")}
             </p>
           </>
         )}
@@ -406,10 +408,11 @@ export default function SubscriptionPage({ params }: { params: { tenant: string 
 
       {/* ---- Billing details, from Company profile ------------------------ */}
       <section className="card" style={{ marginBottom: 16 }}>
-        <h3 style={{ marginTop: 0 }}>Billing details</h3>
+        <h3 style={{ marginTop: 0 }}>{t("copy.portal.subscription.billing_heading")}</h3>
         <p className="subtle field-hint" style={{ marginTop: 0 }}>
-          Taken from <Link href={`/${tenant}/settings/company`}>Company profile</Link>,
-          so there is one source of truth. These appear on every invoice.
+          {t("copy.portal.subscription.billing_help_before")}{" "}
+          <Link href={`/${tenant}/settings/company`}>{t("copy.portal.subscription.billing_help_link")}</Link>
+          {t("copy.portal.subscription.billing_help_after")}
         </p>
         <dl className="detail-list">
           <dt>Legal name</dt><dd>{data.billingDetails?.legalName ?? <em>not set</em>}</dd>
@@ -421,10 +424,9 @@ export default function SubscriptionPage({ params }: { params: { tenant: string 
 
       {/* ---- Billing contact ---------------------------------------------- */}
       <section className="card" style={{ marginBottom: 16 }}>
-        <h3 style={{ marginTop: 0 }}>Billing contact</h3>
+        <h3 style={{ marginTop: 0 }}>{t("copy.portal.subscription.contact_heading")}</h3>
         <p className="subtle field-hint" style={{ marginTop: 0 }}>
-          Invoices go here as well as to the owner. This is an email address, not
-          a login — they will not be able to see candidates or hiring data.
+          {t("copy.portal.subscription.contact_help")}
         </p>
         <div className="row" style={{ gap: 8 }}>
           <input
@@ -457,7 +459,7 @@ export default function SubscriptionPage({ params }: { params: { tenant: string 
 
       {/* ---- Top-ups and coupons ------------------------------------------ */}
       <section className="card" style={{ marginBottom: 16 }}>
-        <h3 style={{ marginTop: 0 }}>Buy more minutes</h3>
+        <h3 style={{ marginTop: 0 }}>{t("copy.portal.subscription.topup_heading")}</h3>
         <div className="row" style={{ gap: 10, flexWrap: "wrap" }}>
           {data.topUpPacks.map((pack) => (
             <button
@@ -473,7 +475,7 @@ export default function SubscriptionPage({ params }: { params: { tenant: string 
           ))}
         </div>
 
-        <h4 style={{ marginBottom: 6, marginTop: 20 }}>Have a coupon?</h4>
+        <h4 style={{ marginBottom: 6, marginTop: 20 }}>{t("copy.portal.subscription.coupon_heading")}</h4>
         <div className="row" style={{ gap: 8 }}>
           <input
             value={coupon}
@@ -501,9 +503,9 @@ export default function SubscriptionPage({ params }: { params: { tenant: string 
 
       {/* ---- Invoices ----------------------------------------------------- */}
       <section className="card" style={{ marginBottom: 16 }}>
-        <h3 style={{ marginTop: 0 }}>Invoices</h3>
+        <h3 style={{ marginTop: 0 }}>{t("copy.portal.subscription.invoices_heading")}</h3>
         {data.invoices.length === 0 ? (
-          <p className="subtle" style={{ margin: 0 }}>No invoices yet.</p>
+          <p className="subtle" style={{ margin: 0 }}>{t("copy.portal.subscription.invoices_empty")}</p>
         ) : (
           <div className="table-wrap">
             <table>
@@ -533,41 +535,39 @@ export default function SubscriptionPage({ params }: { params: { tenant: string 
       {/* ---- Cancel -------------------------------------------------------- */}
       {data.canManage && !subscription.cancelRequestedAt && (
         <section className="card danger-zone">
-          <h3 style={{ marginTop: 0 }}>Cancel subscription</h3>
+          <h3 style={{ marginTop: 0 }}>{t("copy.portal.subscription.cancel_heading")}</h3>
           {!cancelling ? (
-            <button className="sm" onClick={() => setCancelling(true)}>Cancel subscription</button>
+            <button className="sm" onClick={() => setCancelling(true)}>{t("copy.portal.subscription.cancel_button")}</button>
           ) : (
             <div className="stack">
               {/* Stated before the button, not after: the consequences are the
                   decision, and finding them out afterwards is too late. */}
               <div className="notice notice-error">
-                <strong>What happens:</strong> you keep full access until{" "}
-                {new Date(subscription.periodEnd).toLocaleDateString("en-IN")}. After
-                that your workspace becomes <strong>read-only</strong> — you can
-                still read candidates, transcripts and reports, but not run new
-                interviews. <strong>{data.retentionDays ?? 30} days later the data is deleted</strong> and
-                cannot be recovered.
+                {rich("copy.portal.subscription.cancel_warning", {
+                  date: new Date(subscription.periodEnd).toLocaleDateString("en-IN"),
+                  days: data.retentionDays ?? 30,
+                })}
               </div>
 
               <label>
-                <span>Why are you leaving?</span>
+                <span>{t("copy.portal.subscription.cancel_reason_label")}</span>
                 <select value={cancelReason} onChange={(e) => setCancelReason(e.target.value)}>
-                  <option value="too_expensive">Too expensive</option>
-                  <option value="not_enough_hiring">Not hiring enough to justify it</option>
-                  <option value="missing_features">Missing features we need</option>
-                  <option value="quality">Interview quality did not meet our bar</option>
-                  <option value="switched">Moved to another product</option>
-                  <option value="other">Something else</option>
+                  <option value="too_expensive">{t("copy.portal.subscription.cancel_reason.too_expensive")}</option>
+                  <option value="not_enough_hiring">{t("copy.portal.subscription.cancel_reason.not_enough_hiring")}</option>
+                  <option value="missing_features">{t("copy.portal.subscription.cancel_reason.missing_features")}</option>
+                  <option value="quality">{t("copy.portal.subscription.cancel_reason.quality")}</option>
+                  <option value="switched">{t("copy.portal.subscription.cancel_reason.switched")}</option>
+                  <option value="other">{t("copy.portal.subscription.cancel_reason.other")}</option>
                 </select>
               </label>
 
               <label>
-                <span>Anything else? (optional)</span>
+                <span>{t("copy.portal.subscription.cancel_comment_label")}</span>
                 <textarea rows={3} value={cancelComment} onChange={(e) => setCancelComment(e.target.value)} />
               </label>
 
               <div className="row" style={{ justifyContent: "flex-end", gap: 8 }}>
-                <button className="sm" onClick={() => setCancelling(false)}>Keep it</button>
+                <button className="sm" onClick={() => setCancelling(false)}>{t("copy.portal.subscription.cancel_keep")}</button>
                 <button
                   className="sm danger"
                   disabled={busy}
@@ -579,11 +579,11 @@ export default function SubscriptionPage({ params }: { params: { tenant: string 
                         headers: { "Content-Type": "application/json" },
                         body: JSON.stringify({ reason: cancelReason, comment: cancelComment || undefined }),
                       },
-                      "Your subscription will end at the close of this period."
+                      t("copy.portal.subscription.cancel_done")
                     )
                   }
                 >
-                  Confirm cancellation
+                  {t("copy.portal.subscription.cancel_confirm")}
                 </button>
               </div>
             </div>

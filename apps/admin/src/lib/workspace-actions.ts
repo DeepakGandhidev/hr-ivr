@@ -12,6 +12,7 @@ import { verifyTotp } from "@/lib/auth/totp";
 import { openTotp } from "@/lib/auth/secrets";
 import { confirmUrl, createPortalIdentity, oneTimeToken, portalUrl } from "@/lib/gotrue";
 import { sendMail } from "@/lib/email";
+import { assertRemovable } from "@/lib/workspace-edit";
 
 /**
  * What an admin does to a workspace. Each function checks the state it is
@@ -545,9 +546,7 @@ export async function sendMemberReset(admin: AdminUser, tenantId: string, userId
 
 export async function removeMember(admin: AdminUser, tenantId: string, userId: string, reason: string) {
   const { tenant, member, owner } = await memberAndOwner(tenantId, userId);
-  if (member.role === "owner") {
-    throw conflict("The owner cannot be removed. Change ownership in the portal first.");
-  }
+  assertRemovable(tenant.users, member.id);
 
   await db.$transaction(async (tx) => {
     await tx.user.update({

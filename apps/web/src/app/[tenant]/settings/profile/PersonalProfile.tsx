@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useToast } from "@/components/Toast";
+import { useCopy } from "@/lib/copy-client";
 
 interface Me {
   id: string;
@@ -68,6 +69,7 @@ export default function PersonalProfile({
   tenant: string;
   settings: PersonalProfileSettings;
 }) {
+  const t = useCopy();
   const { supportEmail, passwordMinLength, twoFactor } = settings;
   const router = useRouter();
   const toast = useToast(3200);
@@ -281,9 +283,9 @@ export default function PersonalProfile({
   return (
     <div className="jm mp">
       <div>
-        <h1>My profile</h1>
+        <h1>{t("copy.portal.settings.profile.title")}</h1>
         <p className="muted mp-sub">
-          Your own account. Company details are in <a href={`/${tenant}/settings/company`}>Company profile</a>.
+          {t("copy.portal.settings.profile.intro")} <a href={`/${tenant}/settings/company`}>{t("copy.portal.settings.profile.company_link")}</a>.
         </p>
       </div>
 

@@ -14,6 +14,7 @@ import {
 } from "@pratibha/shared";
 import Dialog from "@/components/Dialog";
 import { useToast } from "@/components/Toast";
+import { useCopy } from "@/lib/copy-client";
 
 type Difficulty = "easy" | "moderate" | "hard" | "expert";
 type Mismatch = "note" | "check" | "end";
@@ -122,6 +123,7 @@ const ALWAYS_TRUE =
 const rupees = (n: number) => `₹${n.toLocaleString("en-IN")}`;
 
 export default function InterviewSettingsPage({ params }: { params: { tenant: string } }) {
+  const t = useCopy();
   const { tenant } = params;
   const toast = useToast();
   const uid = useId();
@@ -284,9 +286,9 @@ export default function InterviewSettingsPage({ params }: { params: { tenant: st
     <div className="jm is-page">
       <div className="is-main">
         <div>
-          <h1>Interview settings</h1>
+          <h1>{t("copy.portal.settings.interview.title")}</h1>
           <p className="muted is-sub">
-            Decide what Pratibha covers on every call. Each choice costs interview time, and the plan on the right keeps the total honest.
+            {t("copy.portal.settings.interview.intro")}
           </p>
         </div>
 

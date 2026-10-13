@@ -1,4 +1,5 @@
 import { prisma } from '@pratibha/prisma';
+import { planFeatureFromRow } from '@pratibha/shared';
 import { OAuthRevokedError } from '@pratibha/shared/mail-oauth';
 import { setting } from '@pratibha/shared/settings-runtime';
 
@@ -84,6 +85,19 @@ function ingestibleConnection(connection) {
 /** Jobs auto-routing may choose from; empty when the mailbox files into one job. */
 export async function loadOpenJobs(connection, logger = console) {
   if (!connection.autoRoute) return [];
+
+  // A plan can take auto-routing away after a mailbox turned it on. With no
+  // jobs to choose from, every message goes to the fallback job, which is
+  // exactly what a one-job mailbox does.
+  const tenant = await prisma.tenant.findUnique({
+    where: { id: connection.tenantId },
+    select: { plan: { select: { key: true, features: true } } },
+  });
+  if (tenant && planFeatureFromRow(tenant.plan, 'auto_route_mailboxes') === false) {
+    logger.info?.({ connectionId: connection.id }, 'Plan does not include auto-routing; filing into the fallback job');
+    return [];
+  }
+
   const openJobs = await prisma.job.findMany({
     where: { tenantId: connection.tenantId, status: 'open' },
     select: { id: true, title: true, slug: true },

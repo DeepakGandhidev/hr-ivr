@@ -3,8 +3,10 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { parseSalaryBand } from "@pratibha/shared";
+import { useCopy } from "@/lib/copy-client";
 
 export default function NewJobPage({ params }: { params: { tenant: string } }) {
+  const t = useCopy();
   const router = useRouter();
   const { tenant } = params;
   const [title, setTitle] = useState("");
@@ -61,8 +63,8 @@ export default function NewJobPage({ params }: { params: { tenant: string } }) {
   return (
     <div className="mx-auto w-full max-w-5xl">
       <div className="page-head">
-        <h1>Create job</h1>
-        <p className="muted">Applications are filed against a job, so this comes first.</p>
+        <h1>{t("copy.portal.jobs.create_title")}</h1>
+        <p className="muted">{t("copy.portal.jobs.create_intro")}</p>
       </div>
 
       <form

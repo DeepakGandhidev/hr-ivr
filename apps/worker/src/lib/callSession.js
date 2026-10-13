@@ -5,6 +5,7 @@ import { STATES, TERMINAL, isVerified } from './states.js';
 import { billableMinutes, isBillableCall } from '@pratibha/shared';
 import { setting, settingText } from '@pratibha/shared/settings-runtime';
 import { makeDisclosure } from './screening.js';
+import { aiStep } from './toolExecutor.js';
 import { toSpeech, splitSentences } from '../utils/speech.js';
 import { truncateToHeard } from './history.js';
 import {
@@ -672,13 +673,13 @@ export function deriveCriteria(job) {
       id: i + 1,
       criterion: text,
       weight: mustWeight,
-      evaluation_guidance: 'Must-have for this role.'
+      evaluation_guidance: aiStep('ai_steps.criteria.must_have_guidance')
     })),
     ...goodToHaves.map((text, i) => ({
       id: mustHaves.length + i + 1,
       criterion: text,
       weight: niceWeight,
-      evaluation_guidance: 'Nice-to-have for this role.'
+      evaluation_guidance: aiStep('ai_steps.criteria.nice_to_have_guidance')
     }))
   ];
 }

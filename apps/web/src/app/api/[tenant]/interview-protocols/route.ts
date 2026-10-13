@@ -7,21 +7,25 @@ import {
   interviewDefaults,
   interviewProtocolSchema,
   maxCustomQuestions,
+  QuotaExceededError,
   UserRole,
   ValidationError,
   writeAuditLog,
 } from "@pratibha/shared";
 import { withTenantAuth } from "@/lib/authz";
 import { handleApi } from "@/lib/api-errors";
-import { planClearsGate, planConstants, platformSettings } from "@/lib/platform-settings";
+import { planConstants, platformSettings } from "@/lib/platform-settings";
+import { planAllows, planLimit } from "@/lib/plan-features";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 /**
  * Interview style tuning (D1): screeners, salary policy, custom questions,
- * difficulty, focus areas and instructions. Gated by plan through the
- * gate.interview_tuning platform setting, which is "all" until Gaurav decides.
+ * difficulty, focus areas and instructions. Gated by the plan's
+ * interview_tuning feature, else the gate.interview_tuning platform setting.
+ * Custom questions also need the plan's custom_questions feature, and their
+ * number is capped by custom_questions_per_job as well as the platform maximum.
  * Length and question counts are on every plan.
  */
 const TUNING_FIELDS = [
@@ -51,12 +55,13 @@ export async function GET(request: NextRequest, { params }: { params: { tenant: 
         protocols,
         jobs: jobs.map((j) => ({ ...j, overrides: overriding.has(j.id) })),
         constants: planConstants(settings),
-        tuningAllowed: planClearsGate(ctx.tenant.plan?.key, settings.interviewTuningGate),
+        tuningAllowed: planAllows(ctx.tenant, "interview_tuning"),
+        customQuestionsAllowed: planAllows(ctx.tenant, "custom_questions"),
         canEdit: can(ctx.user.role as unknown as UserRole, Action.protocolUpdate),
         tenantName: ctx.tenant.name,
         // Admin panel defaults, for a workspace that has never saved.
         defaults: interviewDefaults(),
-        maxCustomQuestions: maxCustomQuestions(),
+        maxCustomQuestions: effectiveMaxCustomQuestions(planLimit(ctx.tenant, "custom_questions_per_job")),
       };
     })
   );
@@ -90,14 +95,31 @@ export async function PUT(request: NextRequest, { params }: { params: { tenant: 
         : await tx.interviewProtocol.findFirst({ where: { tenantId: ctx.tenant.id, jobId: null } });
 
       // D1: on a plan without tuning, those fields keep whatever they were.
-      const settings = await platformSettings();
-      if (!planClearsGate(ctx.tenant.plan?.key, settings.interviewTuningGate)) {
+      if (!planAllows(ctx.tenant, "interview_tuning")) {
         const base = (existing ?? {}) as Record<string, unknown>;
         const changed = TUNING_FIELDS.filter(
           (f) => data[f] !== undefined && JSON.stringify(data[f]) !== JSON.stringify(base[f] ?? undefined)
         );
         if (changed.length && existing) {
           throw new AppError("FORBIDDEN", "Interview style tuning is not on your plan. Length and question counts can still be changed.", 403);
+        }
+      }
+
+      // Custom questions on their own plan switch and per-job limit. A save
+      // that leaves them as they were is never refused, so a plan change
+      // cannot lock a workspace out of editing everything else.
+      if (data.customQuestions !== undefined) {
+        const before = Array.isArray(existing?.customQuestions) ? (existing!.customQuestions as unknown[]) : [];
+        const changed = JSON.stringify(data.customQuestions) !== JSON.stringify(before);
+        if (changed && !planAllows(ctx.tenant, "custom_questions")) {
+          throw new AppError("FORBIDDEN", "Custom interview questions are not included in your plan.", 403);
+        }
+        const limit = planLimit(ctx.tenant, "custom_questions_per_job");
+        const count = Array.isArray(data.customQuestions) ? data.customQuestions.length : 0;
+        if (limit !== null && count > limit && count > before.length) {
+          throw new QuotaExceededError(
+            `Your plan allows ${limit} custom ${limit === 1 ? "question" : "questions"} per interview. Upgrade your plan to add more.`
+          );
         }
       }
 
@@ -172,4 +194,10 @@ export async function DELETE(request: NextRequest, { params }: { params: { tenan
       return { removed: count };
     })
   );
+}
+
+/** The platform maximum, lowered to the plan's per-job limit when it has one. */
+function effectiveMaxCustomQuestions(planMax: number | null): number {
+  const platformMax = maxCustomQuestions();
+  return planMax === null ? platformMax : Math.min(platformMax, planMax);
 }

@@ -17,6 +17,9 @@
  *   restart    read once at start-up; restart the named app to apply
  */
 
+import { COPY_SETTINGS } from './registry/copy.js';
+import { AI_STEP_SETTINGS } from './registry/aiSteps.js';
+
 export type SettingType =
   | 'int'
   | 'decimal'
@@ -74,7 +77,9 @@ export type SettingGroupId =
   | 'features'
   | 'security'
   | 'integrations'
-  | 'admin';
+  | 'admin'
+  | 'copy'
+  | 'ai_steps';
 
 export const SETTING_GROUPS: { id: SettingGroupId; label: string; blurb: string }[] = [
   { id: 'calls', label: 'Calls and interviews', blurb: 'How the phone line behaves: hours, capacity, timing, who may be interviewed.' },
@@ -91,6 +96,8 @@ export const SETTING_GROUPS: { id: SettingGroupId; label: string; blurb: string 
   { id: 'security', label: 'Security and sessions', blurb: 'Passwords and sign-in windows.' },
   { id: 'integrations', label: 'API keys and integrations', blurb: 'Credentials for AI, voice, telephony, email, payments and mailbox sign-in. Owner only.' },
   { id: 'admin', label: 'Admin panel', blurb: 'Sessions, approvals and caps for this panel itself.' },
+  { id: 'copy', label: 'Text and emails', blurb: 'Every message, label and email customers and candidates see. Empty or unchanged keeps the original wording.' },
+  { id: 'ai_steps', label: 'AI call steps', blurb: 'What the AI is told to do at each step of a call. Changes reach the next call.' },
 ];
 
 const GATE_OPTIONS: SettingOption[] = [
@@ -104,7 +111,7 @@ const K: SettingApp[] = ['worker'];
 const WK: SettingApp[] = ['web', 'worker'];
 const A: SettingApp[] = ['admin'];
 
-export const SETTINGS: SettingDef[] = [
+const CORE_SETTINGS: SettingDef[] = [
   // ---------------------------------------------------------------- calls
   { key: 'calls.operating_timezone', group: 'calls', section: 'Line hours', label: 'Time zone', type: 'text', default: 'Asia/Kolkata', env: 'OPERATING_TIMEZONE', applies: 'live', apps: K, maxLength: 64, help: 'IANA name, e.g. Asia/Kolkata.' },
   { key: 'calls.operating_days', group: 'calls', section: 'Line hours', label: 'Open on days', type: 'list', default: ['1', '2', '3', '4', '5', '6'], env: 'OPERATING_DAYS', applies: 'live', apps: K, help: 'Outside these days the line answers with the "closed" message. Stored as 0 = Sunday … 6 = Saturday.' },
@@ -305,6 +312,8 @@ export const SETTINGS: SettingDef[] = [
   { key: 'admin.code_recency_minutes', group: 'admin', section: 'Sessions', label: 'Ask for a fresh two-step code after', type: 'int', default: 15, min: 1, max: 240, unit: 'min', applies: 'live', apps: A, ownerOnly: true, help: 'Before sensitive actions.' },
   { key: 'admin.delete_hold_days', group: 'admin', section: 'Workspaces', label: 'Hold a deleted workspace for', type: 'int', default: 30, min: 1, max: 365, unit: 'days', applies: 'live', apps: A, ownerOnly: true },
 ];
+
+export const SETTINGS: SettingDef[] = [...CORE_SETTINGS, ...COPY_SETTINGS, ...AI_STEP_SETTINGS];
 
 export const SETTINGS_BY_KEY: Record<string, SettingDef> = Object.fromEntries(SETTINGS.map((d) => [d.key, d]));
 

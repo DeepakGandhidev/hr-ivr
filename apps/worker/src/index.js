@@ -17,6 +17,10 @@ import { PlivoStream } from './audio/plivoStream.js';
 import { gracefulShutdown } from './utils/shutdown.js';
 import { startPoller } from './ingestion/poller.js';
 import { startInboundSmtp } from './ingestion/inboundSmtp.js';
+import { startWorkerSettings, followSettings } from './config/live.js';
+
+// Admin panel settings first, so the config below is built from them.
+await startWorkerSettings(console);
 
 const config = loadConfig();
 const logger = pino({
@@ -33,6 +37,8 @@ if (problems.length) {
   }
   logger.warn('Starting with an incomplete configuration - calls will fail.');
 }
+
+followSettings(config, logger);
 
 const tools = new ToolExecutor(config, logger);
 const agent = new ScreeningAgent(config, logger, tools);

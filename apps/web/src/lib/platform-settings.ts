@@ -1,5 +1,5 @@
 import { DEFAULT_SCREENING_THRESHOLD } from "@pratibha/shared";
-import { adminPrisma } from "@pratibha/prisma";
+import { setting } from "@pratibha/shared/settings-runtime";
 
 /**
  * Platform settings, as the admin panel's Platform settings page writes them.
@@ -77,14 +77,15 @@ const KEYS: Record<string, keyof PlatformSettings> = {
   "interview.wrap_up_slack_minutes": "wrapUpSlackMinutes",
 };
 
-type Db = Pick<typeof adminPrisma, "platformSetting">;
-
-export async function platformSettings(db: Db = adminPrisma): Promise<PlatformSettings> {
-  const rows = await db.platformSetting.findMany({ where: { key: { in: Object.keys(KEYS) } } }).catch(() => []);
+/**
+ * Read through the shared settings runtime: an in-memory copy refreshed every
+ * 30 seconds, so this no longer costs a query per request. Kept async so the
+ * existing callers need no change.
+ */
+export async function platformSettings(): Promise<PlatformSettings> {
   const out: PlatformSettings = { ...DEFAULTS };
-  for (const row of rows) {
-    const field = KEYS[row.key];
-    const value = row.value as unknown;
+  for (const [key, field] of Object.entries(KEYS)) {
+    const value = setting(key);
     if (typeof value === typeof DEFAULTS[field]) (out as unknown as Record<string, unknown>)[field] = value;
   }
   return out;

@@ -13,6 +13,7 @@ const LINKS = [
   { href: "/calls", label: "Calls" },
   { href: "/activity", label: "Activity" },
   { href: "/settings", label: "Platform settings" },
+  { href: "/prompts", label: "AI prompts" },
   { href: "/team", label: "Admin team" },
 ];
 

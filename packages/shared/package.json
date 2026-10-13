@@ -21,6 +21,14 @@
     "./mail-oauth": {
       "import": "./dist/mailOAuth.js",
       "types": "./dist/mailOAuth.d.ts"
+    },
+    "./settings-registry": {
+      "import": "./dist/settingsRegistry.js",
+      "types": "./dist/settingsRegistry.d.ts"
+    },
+    "./settings-runtime": {
+      "import": "./dist/settingsRuntime.js",
+      "types": "./dist/settingsRuntime.d.ts"
     }
   },
   "scripts": {

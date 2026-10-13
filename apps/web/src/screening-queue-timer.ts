@@ -1,8 +1,16 @@
+import { setting } from "@pratibha/shared/settings-runtime";
 import { runScreeningQueue } from "@/lib/screening-runner";
 
-/** Every minute: screen whatever Auto mode, Screen now or a move has queued. */
+/**
+ * Screen whatever Auto mode, Screen now or a move has queued. The switch is
+ * read on every tick, so turning it off in the admin panel stops the next run.
+ */
 export function startScreeningQueue() {
   if (process.env.SCREENING_QUEUE_DISABLED === "true") return;
-  setTimeout(() => void runScreeningQueue(), 15_000);
-  setInterval(() => void runScreeningQueue(), 60_000);
+  const run = () => {
+    if (setting<boolean>("features.screening_queue_enabled")) void runScreeningQueue();
+  };
+  const everyMs = Math.max(10, setting<number>("screening.queue_interval_seconds")) * 1000;
+  setTimeout(run, 15_000);
+  setInterval(run, everyMs);
 }

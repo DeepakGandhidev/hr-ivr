@@ -1,5 +1,6 @@
 import type { AdminUser, Prisma } from "@pratibha/prisma";
 import { sealSecret } from "@pratibha/shared/crypto";
+import { refreshSettings } from "@pratibha/shared/settings-runtime";
 import { SETTINGS_BY_KEY, validateSettingValue, type SettingDef } from "@pratibha/shared/settings-registry";
 import { db } from "@/lib/db";
 import { recordActivity } from "@/lib/activity";
@@ -107,6 +108,9 @@ export async function saveSettings(admin: AdminUser, input: SaveSettingsInput) {
       );
     }
   });
+
+  // This app's own copy applies now rather than at the next 30-second refresh.
+  await refreshSettings().catch(() => {});
 
   const n = changes.length;
   return { message: `Saved ${n} ${n === 1 ? "change" : "changes"}. The portal and the call line pick them up within about 30 seconds.` };

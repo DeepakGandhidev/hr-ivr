@@ -3,6 +3,7 @@ import { SarvamSTT } from '../audio/stt.js';
 import { createTTS } from '../audio/tts.js';
 import { STATES, TERMINAL, isVerified } from './states.js';
 import { billableMinutes, isBillableCall } from '@pratibha/shared';
+import { setting, settingText } from '@pratibha/shared/settings-runtime';
 import { makeDisclosure } from './screening.js';
 import { toSpeech, splitSentences } from '../utils/speech.js';
 import { truncateToHeard } from './history.js';
@@ -17,15 +18,22 @@ import {
 import { isTenantPaused } from './tenantStatus.js';
 
 /**
- * How far past its budget an interview may run before it is ended for it.
+ * A call's timing limits, read from the platform settings when it starts and
+ * kept for its length (the panel promises changes apply from the next call).
  *
- * Generous on purpose: cutting someone off mid-sentence to save ninety seconds
- * is a worse outcome than a slightly long call, and the prompt has already been
- * asking it to wrap up for a while by this point.
+ * The overrun grace is how far past its budget an interview may run before it
+ * is ended for it. Generous on purpose (two minutes by default): cutting
+ * someone off mid-sentence to save ninety seconds is a worse outcome than a
+ * slightly long call, and the prompt has already been asking it to wrap up for
+ * a while by this point.
  */
-const OVERRUN_GRACE_MS = 2 * 60 * 1000;
-
-const IDLE_HANGUP_MS = 45_000;
+export function callTiming() {
+  return {
+    idleHangupMs: setting('calls.idle_hangup_seconds') * 1000,
+    overrunGraceMs: setting('calls.overrun_grace_seconds') * 1000,
+    drainMs: setting('calls.drain_seconds') * 1000,
+  };
+}
 
 /**
  * One inbound call, start to finish.
@@ -42,6 +50,7 @@ export class CallSession {
     this.config = config;
     this.logger = logger;
     this.analyst = analyst;
+    this.timing = callTiming();
 
     this.vad = new VoiceActivityDetector(config.vad);
     this.stt = stt ?? new SarvamSTT(config, logger);
@@ -106,11 +115,11 @@ export class CallSession {
       // prompt nudges it to wrap up as the deadline nears; this ends the call if
       // it talks past that anyway, so an interview cannot run indefinitely.
       const deadline = session.deadlineAt;
-      if (deadline && !session.ended && Date.now() > deadline + OVERRUN_GRACE_MS) {
+      if (deadline && !session.ended && Date.now() > deadline + this.timing.overrunGraceMs) {
         this.#forceWrapUp();
         return;
       }
-      if (Date.now() - this.lastVoiceAt > IDLE_HANGUP_MS) this.finalise(TERMINAL.ABANDONED);
+      if (Date.now() - this.lastVoiceAt > this.timing.idleHangupMs) this.finalise(TERMINAL.ABANDONED);
     }, 5000);
 
     // A workspace an admin has suspended (or is deleting) takes no interviews:
@@ -125,7 +134,7 @@ export class CallSession {
       };
       session.setState(STATES.CLOSE);
       session.finish(TERMINAL.UNKNOWN_CALLER);
-      await this.#say(PAUSED_REFUSAL);
+      await this.#say(pausedRefusal());
       return;
     }
 
@@ -140,7 +149,7 @@ export class CallSession {
       await this.#ensureInterviewCall(session);
       session.setState(STATES.CLOSE);
       session.finish(TERMINAL.ALREADY_INTERVIEWED);
-      await this.#say("We already have a completed interview on file for this role. Thank you for calling, and the team will be in touch by email if needed.");
+      await this.#say(settingText('scripts.already_interviewed', "We already have a completed interview on file for this role. Thank you for calling, and the team will be in touch by email if needed."));
       return;
     }
 
@@ -152,7 +161,7 @@ export class CallSession {
       }
       session.setState(STATES.CLOSE);
       session.finish(TERMINAL.OUT_OF_WINDOW);
-      await this.#say("Thanks for calling. Our interview lines are currently closed. Please call back during the scheduled call window.");
+      await this.#say(settingText('scripts.window_closed', "Thanks for calling. Our interview lines are currently closed. Please call back during the scheduled call window."));
       return;
     }
 
@@ -492,14 +501,15 @@ export class CallSession {
     session.setState(STATES.CLOSE);
     session.finish(TERMINAL.COMPLETED);
 
-    await this.#say(
+    await this.#say(settingText(
+      'scripts.time_up',
       "That's all the time we have for the interview. Thank you for talking me through your experience — the team will review this and get back to you by email."
-    );
+    ));
     await this.#drainThenHangUp();
   }
 
   async #drainThenHangUp() {
-    const deadline = Date.now() + 20_000;
+    const deadline = Date.now() + this.timing.drainMs;
     while (this.plivo.queuedMs > 0 && Date.now() < deadline) {
       await new Promise(r => setTimeout(r, 200));
     }
@@ -509,7 +519,10 @@ export class CallSession {
   async #fail(reason) {
     const { session } = this;
     session.transcript?.record('technical_failure', { reason });
-    await this.#say("I'm sorry, I'm having trouble on my end. Please call back, and I'll flag this for the team.").catch(() => {});
+    await this.#say(settingText(
+      'scripts.technical_failure',
+      "I'm sorry, I'm having trouble on my end. Please call back, and I'll flag this for the team."
+    )).catch(() => {});
     session.finish(TERMINAL.TECHNICAL_FAILURE);
     await this.#drainThenHangUp();
   }
@@ -639,6 +652,11 @@ export class CallSession {
 export const PAUSED_REFUSAL =
   "Thank you for calling. Interviews for this role are paused at the moment, so we can't go ahead today. The team will be in touch by email.";
 
+/** The refusal as configured now (scripts.paused), never empty. */
+export function pausedRefusal() {
+  return settingText('scripts.paused', PAUSED_REFUSAL);
+}
+
 export function isAbortError(err) {
   const name = err?.name ?? '';
   return name === 'AbortError' || name === 'APIUserAbortError' || err?.code === 'ABORT_ERR';
@@ -647,17 +665,19 @@ export function isAbortError(err) {
 export function deriveCriteria(job) {
   const mustHaves = Array.isArray(job?.mustHaves) ? job.mustHaves : [];
   const goodToHaves = Array.isArray(job?.goodToHaves) ? job.goodToHaves : [];
+  const mustWeight = setting('screening.must_have_weight');
+  const niceWeight = setting('screening.nice_to_have_weight');
   return [
     ...mustHaves.map((text, i) => ({
       id: i + 1,
       criterion: text,
-      weight: 5,
+      weight: mustWeight,
       evaluation_guidance: 'Must-have for this role.'
     })),
     ...goodToHaves.map((text, i) => ({
       id: mustHaves.length + i + 1,
       criterion: text,
-      weight: 3,
+      weight: niceWeight,
       evaluation_guidance: 'Nice-to-have for this role.'
     }))
   ];

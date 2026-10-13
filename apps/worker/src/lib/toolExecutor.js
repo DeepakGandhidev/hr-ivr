@@ -3,6 +3,7 @@ import { lookupCandidateByEmail, recordInterviewCall, updateInterviewCall } from
 import { isTenantPaused } from './tenantStatus.js';
 import { emailsMatch } from './emailMatch.js';
 import { fillBlock, formatBandSpoken, interviewOptionsFrom, parseCtc, salaryVerdict } from '@pratibha/shared';
+import { setting, settingText } from '@pratibha/shared/settings-runtime';
 
 /** Screener answers as stored on the call (I20). Field → record key. */
 const DETAIL_FIELDS = {
@@ -23,20 +24,26 @@ const DETAIL_FIELDS = {
 function deriveCriteria(job) {
   const mustHaves = Array.isArray(job?.mustHaves) ? job.mustHaves : [];
   const goodToHaves = Array.isArray(job?.goodToHaves) ? job.goodToHaves : [];
+  const mustWeight = setting('screening.must_have_weight');
+  const niceWeight = setting('screening.nice_to_have_weight');
   return [
     ...mustHaves.map((text, i) => ({
       id: i + 1,
       criterion: text,
-      weight: 5,
+      weight: mustWeight,
       evaluation_guidance: 'Must-have for this role.'
     })),
     ...goodToHaves.map((text, i) => ({
       id: mustHaves.length + i + 1,
       criterion: text,
-      weight: 3,
+      weight: niceWeight,
       evaluation_guidance: 'Nice-to-have for this role.'
     }))
   ];
+}
+
+function timesSaid(n) {
+  return n === 1 ? 'once' : n === 2 ? 'twice' : `${n} times`;
 }
 
 function attachCandidate(session, lookup) {
@@ -52,6 +59,9 @@ function attachCandidate(session, lookup) {
   session.criteria = deriveCriteria(lookup.job);
 }
 
+// The built-in wording for each escalation. The spoken line is the matching
+// scripts.escalate_* setting; these stand in whenever one is empty, so an
+// escalation always says something before the line drops.
 const ESCALATION_LINES = {
   asked_for_human:
     "Of course, that's no problem at all. I'll pass that on to the team and someone will be in touch with you by email. Thanks very much for your time today.",
@@ -64,6 +74,20 @@ const ESCALATION_LINES = {
   other:
     "I'm sorry, I'm not able to continue with this call. I'll pass it on to the team and someone will be in touch by email. Thank you for your time."
 };
+
+const ESCALATION_SETTINGS = {
+  asked_for_human: 'scripts.escalate_human',
+  hostile_or_distressed: 'scripts.escalate_hostile',
+  line_quality: 'scripts.escalate_line',
+  identity_mismatch: 'scripts.escalate_identity',
+  other: 'scripts.escalate_other',
+};
+
+/** What she says on an escalation of this category, as configured now. */
+export function escalationLine(category) {
+  const known = Object.hasOwn(ESCALATION_LINES, category) ? category : 'other';
+  return settingText(ESCALATION_SETTINGS[known], ESCALATION_LINES[known]);
+}
 
 export const TOOL_DEFINITIONS = {
   provide_email: {
@@ -226,10 +250,11 @@ export class ToolExecutor {
    * spoofing an inbound CLI is not hard. Confirming the address on their
    * application before any interview question is asked closes that gap.
    *
-   * Two attempts, because the recogniser mangles spoken addresses far more
-   * often than a real candidate forgets their own email. After that the call
-   * ends rather than interviewing someone unverified — and it is logged, since
-   * a repeated failure is exactly what an impostor looks like.
+   * Two attempts by default (calls.email_verify_attempts), because the
+   * recogniser mangles spoken addresses far more often than a real candidate
+   * forgets their own email. After that the call ends rather than
+   * interviewing someone unverified — and it is logged, since a repeated
+   * failure is exactly what an impostor looks like.
    */
   async #confirmEmail({ email }, session) {
     const onFile = session.candidate?.email;
@@ -300,11 +325,12 @@ export class ToolExecutor {
     session.emailAttempts = (session.emailAttempts ?? 0) + 1;
     session.transcript?.record('identity.mismatch', { heard: email, attempt: session.emailAttempts });
 
-    if (session.emailAttempts >= 2) {
+    const allowed = setting('calls.email_verify_attempts');
+    if (session.emailAttempts >= allowed) {
       session.emailVerified = false;
       session.unknownReason = {
         reasonCode: 'identity_failed',
-        reason: 'The number matched a candidate, but the email check failed twice',
+        reason: `The number matched a candidate, but the email check failed ${timesSaid(session.emailAttempts)}`,
       };
       session.finish(TERMINAL.UNKNOWN_CALLER);
       return {
@@ -316,7 +342,7 @@ export class ToolExecutor {
 
     return {
       verified: false,
-      attempts_remaining: 1,
+      attempts_remaining: allowed - session.emailAttempts,
       instruction: 'Say the line may have broken up, and ask them to say just the part of their email address before the "at" sign, slowly. Never suggest they gave the wrong address, never reveal the address on file, and never read any part of it back to them.'
     };
   }
@@ -429,7 +455,7 @@ export class ToolExecutor {
     session.recordingStarted = Boolean(granted);
     // The clock starts when questioning does, not when the phone was answered:
     // greeting, identity and consent should not eat into the interview.
-    const minutes = Number(session.interviewProtocol?.durationMinutes) || 10;
+    const minutes = Number(session.interviewProtocol?.durationMinutes) || setting('calls.default_duration_minutes');
     session.deadlineAt = Date.now() + minutes * 60_000;
     session.transcript?.record('interview.started', { durationMinutes: minutes });
 
@@ -510,7 +536,7 @@ export class ToolExecutor {
     session.escalation = { category, reason };
     session.finish(TERMINAL.ESCALATED);
     return {
-      say_exactly: ESCALATION_LINES[category] ?? ESCALATION_LINES.other,
+      say_exactly: escalationLine(category),
       ended: true
     };
   }

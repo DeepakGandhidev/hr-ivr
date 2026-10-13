@@ -252,7 +252,7 @@ export interface SellerIdentity {
 export function sellerIdentity(): SellerIdentity {
   return {
     legalName: process.env.INVOICE_SELLER_NAME ?? "Promonkey Technologies LLP",
-    gstin: process.env.INVOICE_SELLER_GSTIN ?? null,
+    gstin: process.env.INVOICE_SELLER_GSTIN || null,
     address: process.env.INVOICE_SELLER_ADDRESS ?? "",
     state: process.env.INVOICE_SELLER_STATE ?? "Karnataka",
     invoicePrefix: process.env.INVOICE_NUMBER_PREFIX ?? "PMT",

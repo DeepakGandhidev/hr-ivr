@@ -1,4 +1,4 @@
-import { DEFAULT_SCREENING_THRESHOLD, SUPPORTED_LANGUAGES } from "@pratibha/shared";
+import { DEFAULT_SCREENING_THRESHOLD, interviewDefaults, SUPPORTED_LANGUAGES } from "@pratibha/shared";
 import { planClearsGate, platformSettings } from "@/lib/platform-settings";
 import { ACTIVE_CANDIDATE } from "@/lib/candidates";
 import type { TenantTransactionClient } from "@/lib/authz";
@@ -289,8 +289,11 @@ export function attentionFor(counts: JobCounts, publish: PublishInfo): Attention
 // Interview setup, after overrides
 // ---------------------------------------------------------------------------
 
-/** What the worker falls back to when neither the job nor the tenant set one. */
-const PROTOCOL_FALLBACK = { durationMinutes: 10, difficulty: "moderate", focusAreas: [] as string[] };
+/** What the worker falls back to when neither the job nor the tenant set one (admin panel defaults). */
+function protocolFallback() {
+  const d = interviewDefaults();
+  return { durationMinutes: d.durationMinutes, difficulty: d.difficulty as string, focusAreas: [] as string[] };
+}
 
 const LANGUAGE_NAMES: Record<string, string> = { en: "English", hi: "Hindi", hinglish: "Hinglish" };
 
@@ -319,8 +322,8 @@ export async function interviewSetupFor(tx: Tx, tenantId: string, jobId: string)
   const focus = Array.isArray(p?.focusAreas) ? (p!.focusAreas as unknown[]).map(String).filter(Boolean) : [];
 
   return {
-    durationMinutes: p?.durationMinutes ?? PROTOCOL_FALLBACK.durationMinutes,
-    difficulty: p?.difficulty ?? PROTOCOL_FALLBACK.difficulty,
+    durationMinutes: p?.durationMinutes ?? protocolFallback().durationMinutes,
+    difficulty: p?.difficulty ?? protocolFallback().difficulty,
     focusAreas: focus,
     languages: SUPPORTED_LANGUAGES.map((l) => LANGUAGE_NAMES[l] ?? l),
     callWindow: describeCallWindows(windows),

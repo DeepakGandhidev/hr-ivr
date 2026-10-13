@@ -161,7 +161,8 @@ export function SettingsEditor({
         <input className="input search" placeholder="Search all settings…" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Search settings" />
       </div>
       {!canEdit && <div className="notice">{refusal}</div>}
-      <div className="hint">
+      {/* Times are in the reader's zone, so the server's render differs by design. */}
+      <div className="hint" suppressHydrationWarning>
         Portal last reported {reportedAt.web ? new Date(reportedAt.web).toLocaleString() : "never (not deployed yet)"} · Call line last reported{" "}
         {reportedAt.worker ? new Date(reportedAt.worker).toLocaleString() : "never (not deployed yet)"}
       </div>
@@ -286,7 +287,29 @@ function Row({
   const source = saved ? "Saved here" : fromEnv ? `From the server .env${def.env ? ` (${def.env})` : ""}` : "Built-in default";
 
   let control: ReactNode;
-  switch (def.type) {
+  if (def.key === "calls.operating_days") {
+    // Stored as the worker counts them, 0 = Sunday … 6 = Saturday. Anything
+    // else (a "7" from an old .env) matches no day, so it is dropped on edit.
+    const on = new Set(String(d).split("\n").map((x) => x.trim()).filter((x) => /^[0-6]$/.test(x)));
+    control = (
+      <span style={{ display: "inline-flex", gap: 6 }}>
+        {[["1", "Mon"], ["2", "Tue"], ["3", "Wed"], ["4", "Thu"], ["5", "Fri"], ["6", "Sat"], ["0", "Sun"]].map(([day, label]) => {
+          const checked = on.has(day!);
+          return (
+            <button key={day} type="button" className={`pill${checked ? " on" : ""}`} disabled={disabled} aria-pressed={checked}
+              onClick={() => {
+                const next = new Set(on);
+                if (checked) next.delete(day!);
+                else next.add(day!);
+                onEdit([...next].sort().join("\n"));
+              }}>
+              {label}
+            </button>
+          );
+        })}
+      </span>
+    );
+  } else switch (def.type) {
     case "bool":
       control = (
         <label style={{ display: "inline-flex", alignItems: "center", gap: 8, fontSize: 13 }}>
@@ -324,7 +347,7 @@ function Row({
     case "secret":
       control = replacing || dirty ? (
         <span style={{ display: "inline-flex", gap: 8, width: "100%" }}>
-          <input id={id} className="input draft" type="password" autoComplete="off" placeholder="Paste the new key" value={String(d ?? "")}
+          <input id={id} className="input draft" type="password" autoComplete="off" autoFocus placeholder="Paste the new key" value={String(d ?? "")}
             disabled={disabled} onChange={(e) => onEdit(e.target.value)} />
           <button className="btn sm" type="button" onClick={() => { setReplacing(false); onUndo(); }}>Cancel</button>
         </span>
@@ -343,7 +366,7 @@ function Row({
       );
   }
 
-  const wide = def.type === "textarea" || def.type === "list" || def.type === "text" || def.type === "secret";
+  const wide = def.key !== "calls.operating_days" && (def.type === "textarea" || def.type === "list" || def.type === "text" || def.type === "secret");
 
   return (
     <div style={{ borderTop: "1px solid var(--line-soft)", padding: "13px 0", display: "grid", gridTemplateColumns: wide ? "minmax(0, 1fr)" : "minmax(0, 1fr) auto", gap: wide ? 8 : 18, alignItems: "start" }}>

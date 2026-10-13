@@ -19,7 +19,7 @@ const env = {
   GOOGLE_CLIENT_SECRET: "gsecret",
   MICROSOFT_CLIENT_ID: "mid",
   MICROSOFT_CLIENT_SECRET: "msecret",
-} as NodeJS.ProcessEnv;
+} as unknown as NodeJS.ProcessEnv;
 
 function idToken(claims: Record<string, unknown>) {
   const part = (o: unknown) => Buffer.from(JSON.stringify(o)).toString("base64url");
@@ -37,7 +37,7 @@ beforeAll(() => {
 describe("mail OAuth provider helpers", () => {
   it("only offers sign-in when both client id and secret are set", () => {
     expect(oauthConfigured("gmail", env)).toBe(true);
-    expect(oauthConfigured("outlook", { MICROSOFT_CLIENT_ID: "x" } as NodeJS.ProcessEnv)).toBe(false);
+    expect(oauthConfigured("outlook", { MICROSOFT_CLIENT_ID: "x" } as unknown as NodeJS.ProcessEnv)).toBe(false);
   });
 
   it("asks Google for IMAP access and a refresh token", () => {
@@ -92,7 +92,7 @@ describe("mail OAuth provider helpers", () => {
   it("makes private, recognisable forwarding addresses", () => {
     const token = newForwardToken("acme-hiring", () => new Uint8Array(16).fill(7));
     expect(token).toMatch(/^acme-hiring\.[a-z0-9]{10}$/);
-    expect(forwardAddress(token, { INBOUND_EMAIL_DOMAIN: "In.Example.com" } as NodeJS.ProcessEnv)).toBe(`${token}@in.example.com`);
+    expect(forwardAddress(token, { INBOUND_EMAIL_DOMAIN: "In.Example.com" } as unknown as NodeJS.ProcessEnv)).toBe(`${token}@in.example.com`);
   });
 });
 

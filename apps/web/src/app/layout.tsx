@@ -1,11 +1,21 @@
 import type { Metadata } from "next";
+import { settingText } from "@pratibha/shared/settings-runtime";
 import "./globals.css";
 import { THEME_SCRIPT } from "@/lib/theme";
 
-export const metadata: Metadata = {
-  title: "Pratibha — AI Hiring Agent",
-  description: "Screen and interview candidates automatically, from application to shortlist.",
-};
+/**
+ * From the admin panel (Brand, Product). Read per render on dynamic pages; a
+ * page Next prerenders at build time keeps the wording the build saw.
+ */
+export function generateMetadata(): Metadata {
+  return {
+    title: settingText("brand.site_title", "Pratibha — AI Hiring Agent"),
+    description: settingText(
+      "brand.site_description",
+      "Screen and interview candidates automatically, from application to shortlist."
+    ),
+  };
+}
 
 export default function RootLayout({
   children,

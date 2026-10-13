@@ -4,7 +4,9 @@ import {
   AppError,
   can,
   GUARDRAIL_ERROR,
+  interviewDefaults,
   interviewProtocolSchema,
+  maxCustomQuestions,
   UserRole,
   ValidationError,
   writeAuditLog,
@@ -52,6 +54,9 @@ export async function GET(request: NextRequest, { params }: { params: { tenant: 
         tuningAllowed: planClearsGate(ctx.tenant.plan?.key, settings.interviewTuningGate),
         canEdit: can(ctx.user.role as unknown as UserRole, Action.protocolUpdate),
         tenantName: ctx.tenant.name,
+        // Admin panel defaults, for a workspace that has never saved.
+        defaults: interviewDefaults(),
+        maxCustomQuestions: maxCustomQuestions(),
       };
     })
   );
@@ -127,7 +132,9 @@ export async function PUT(request: NextRequest, { params }: { params: { tenant: 
             data: { ...fields, version: existing.version + 1, updatedBy: ctx.user.id },
           })
         : await tx.interviewProtocol.create({
-            data: { tenantId: ctx.tenant.id, jobId, ...fields, version: 1, updatedBy: ctx.user.id },
+            // A first save starts from the admin panel's defaults for anything
+            // the request leaves out, not the migration's column defaults.
+            data: { tenantId: ctx.tenant.id, jobId, ...interviewDefaults(), ...fields, version: 1, updatedBy: ctx.user.id },
           });
 
       await writeAuditLog(tx, {

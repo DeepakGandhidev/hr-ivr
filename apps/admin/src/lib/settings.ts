@@ -1,6 +1,5 @@
 import {
   isStoredSecret,
-  RUNTIME_SNAPSHOT_PREFIX,
   SETTINGS,
   SETTINGS_BY_KEY,
   settingFromEnvString,
@@ -90,11 +89,12 @@ export interface RuntimeSnapshot {
 
 /** What the portal and the worker last reported running with. */
 export async function runtimeSnapshots(client: Db = db): Promise<Partial<Record<"web" | "worker", RuntimeSnapshot>>> {
-  const rows = await client.platformSetting.findMany({ where: { key: { startsWith: RUNTIME_SNAPSHOT_PREFIX } } });
+  const rows = await client.appRuntimeReport.findMany().catch(() => []);
   const out: Partial<Record<"web" | "worker", RuntimeSnapshot>> = {};
   for (const row of rows) {
-    const app = row.key.slice(RUNTIME_SNAPSHOT_PREFIX.length);
-    if (app === "web" || app === "worker") out[app] = row.value as unknown as RuntimeSnapshot;
+    if (row.app === "web" || row.app === "worker") {
+      out[row.app] = { at: row.reportedAt.toISOString(), values: row.values as RuntimeSnapshot["values"] };
+    }
   }
   return out;
 }

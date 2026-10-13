@@ -7,6 +7,8 @@
  * the phone call can never disagree about what a setting means.
  */
 
+import { savedSetting } from './constants.js';
+
 export const SCREENER_KEYS = [
   'notice',
   'salary',
@@ -35,6 +37,11 @@ export const MISMATCH_ACTIONS = ['note', 'check', 'end'] as const;
 export type MismatchAction = (typeof MISMATCH_ACTIONS)[number];
 
 export const MAX_CUSTOM_QUESTIONS = 3;
+
+/** MAX_CUSTOM_QUESTIONS as set in the admin panel (interview.max_custom_questions). */
+export function maxCustomQuestions(): number {
+  return savedSetting('interview.max_custom_questions', MAX_CUSTOM_QUESTIONS);
+}
 
 // ---------------------------------------------------------------------------
 // Guardrail (I14)
@@ -343,11 +350,37 @@ export function fillBlock(text: string, vars: Record<string, string | number | n
   });
 }
 
+/**
+ * A job's interview defaults where its protocol sets none. The figures mirror
+ * the migration's column defaults; the admin panel can move them
+ * (interview.default_*, calls.default_duration_minutes). A saved protocol row
+ * keeps the values it was written with.
+ */
+export const DEFAULT_INTERVIEW_OPTIONS = {
+  minQuestions: 6,
+  maxQuestions: 10,
+  hearBackDays: 3,
+  difficulty: 'moderate' as InterviewOptions['difficulty'],
+  durationMinutes: 10,
+};
+
+export function interviewDefaults(): typeof DEFAULT_INTERVIEW_OPTIONS {
+  const d = DEFAULT_INTERVIEW_OPTIONS;
+  return {
+    minQuestions: savedSetting('interview.default_min_questions', d.minQuestions),
+    maxQuestions: savedSetting('interview.default_max_questions', d.maxQuestions),
+    hearBackDays: savedSetting('interview.default_hear_back_days', d.hearBackDays),
+    difficulty: savedSetting('interview.default_difficulty', d.difficulty),
+    durationMinutes: savedSetting('calls.default_duration_minutes', d.durationMinutes),
+  };
+}
+
 /** Defaults for a protocol row, or for none. Mirrors the migration defaults. */
 export function interviewOptionsFrom(p: Record<string, unknown> | null | undefined): InterviewOptions {
   const row = (p ?? {}) as Record<string, any>;
   const bool = (v: unknown, d: boolean) => (typeof v === 'boolean' ? v : d);
-  const minQuestions = Number(row.minQuestions) || 6;
+  const defaults = interviewDefaults();
+  const minQuestions = Number(row.minQuestions) || defaults.minQuestions;
   return {
     screeners: {
       notice: bool(row.screenNotice, true),
@@ -363,15 +396,15 @@ export function interviewOptionsFrom(p: Record<string, unknown> | null | undefin
     mismatchAction: (MISMATCH_ACTIONS as readonly string[]).includes(row.mismatchAction) ? row.mismatchAction : 'check',
     introduceRole: bool(row.introduceRole, true),
     candidateQuestions: bool(row.candidateQuestions, true),
-    hearBackDays: row.hearBackDays === null ? null : Number(row.hearBackDays ?? 3) || null,
+    hearBackDays: row.hearBackDays === null ? null : Number(row.hearBackDays ?? defaults.hearBackDays) || null,
     customQuestions: Array.isArray(row.customQuestions)
-      ? row.customQuestions.filter((q: unknown): q is string => typeof q === 'string' && q.trim() !== '').slice(0, MAX_CUSTOM_QUESTIONS)
+      ? row.customQuestions.filter((q: unknown): q is string => typeof q === 'string' && q.trim() !== '').slice(0, maxCustomQuestions())
       : [],
     instructionText: typeof row.instructionText === 'string' ? row.instructionText : '',
-    difficulty: ['easy', 'moderate', 'hard', 'expert'].includes(row.difficulty) ? row.difficulty : 'moderate',
+    difficulty: ['easy', 'moderate', 'hard', 'expert'].includes(row.difficulty) ? row.difficulty : defaults.difficulty,
     minQuestions,
-    maxQuestions: Math.max(Number(row.maxQuestions) || 10, minQuestions),
-    durationMinutes: Number(row.durationMinutes) || 10,
+    maxQuestions: Math.max(Number(row.maxQuestions) || defaults.maxQuestions, minQuestions),
+    durationMinutes: Number(row.durationMinutes) || defaults.durationMinutes,
     focusAreas: Array.isArray(row.focusAreas) ? row.focusAreas.filter(Boolean) : [],
   };
 }

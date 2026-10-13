@@ -3,6 +3,7 @@ import { noteSessionOrigin } from "@/lib/session-origin";
 import { adminPrisma, withTenant } from "@pratibha/prisma";
 import { Action, AppError, can, ForbiddenError, logAuthzDenial, TenantMismatchError, UnauthorizedError, UserRole } from "@pratibha/shared";
 import type { User, Tenant, Plan, TrialConfig, PrismaClient } from "@pratibha/prisma";
+import { settingText } from "@pratibha/shared/settings-runtime";
 import { currentTrial } from "@/lib/pricing";
 
 /**
@@ -23,9 +24,14 @@ export const PAUSED_STATUSES = ["suspended", "deleted_pending", "deleted"] as co
 /** Copy string, verbatim: the notice members see while their workspace is paused. */
 export const WORKSPACE_PAUSED_NOTICE = "This workspace is paused. Write to start@pratibha.tech to resolve it.";
 
+/** The same notice, naming the support address set in the admin panel (Brand, Contact). */
+export function workspacePausedNotice(): string {
+  return `This workspace is paused. Write to ${settingText("brand.support_email", "start@pratibha.tech")} to resolve it.`;
+}
+
 export class WorkspacePausedError extends AppError {
   constructor() {
-    super("WORKSPACE_PAUSED", WORKSPACE_PAUSED_NOTICE, 423);
+    super("WORKSPACE_PAUSED", workspacePausedNotice(), 423);
   }
 }
 

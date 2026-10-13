@@ -2,16 +2,19 @@ import { adminPrisma } from "@pratibha/prisma";
 import type { Prisma } from "@pratibha/prisma";
 import { startSettings } from "@pratibha/shared/settings-runtime";
 
-/** Keep the portal's copy of platform settings fresh, and tell the admin panel what it runs with. */
+/**
+ * Keep the portal's copy of platform settings fresh, and report what it runs
+ * with to app_runtime_reports (the portal can only read platform_settings).
+ */
 export function startPlatformSettings() {
   return startSettings({
     app: "web",
     load: () => adminPrisma.platformSetting.findMany({ select: { key: true, value: true } }),
-    saveSnapshot: async (key, value) => {
-      await adminPrisma.platformSetting.upsert({
-        where: { key },
-        update: { value: value as Prisma.InputJsonValue },
-        create: { key, value: value as Prisma.InputJsonValue },
+    saveReport: async (app, values) => {
+      await adminPrisma.appRuntimeReport.upsert({
+        where: { app },
+        update: { values: values as Prisma.InputJsonValue },
+        create: { app, values: values as Prisma.InputJsonValue },
       });
     },
     logger: { warn: (...args: unknown[]) => console.warn("[settings]", ...args) },

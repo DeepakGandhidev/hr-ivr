@@ -3,11 +3,12 @@ import { adminPrisma } from "@pratibha/prisma";
 import { createClient } from "@/lib/supabase/server";
 import {
   createTenantSchema,
-  DEFAULT_OUTREACH_TEMPLATES,
-  DEFAULT_PROTOCOL_INSTRUCTION,
+  defaultOutreachTemplates,
+  defaultProtocolInstruction,
   PLANS,
   ValidationError,
 } from "@pratibha/shared";
+import { setting, settingText } from "@pratibha/shared/settings-runtime";
 import { currentPlan, currentTrial, trialAllowance } from "@/lib/pricing";
 import { handleApi } from "@/lib/api-errors";
 import { paymentProvider } from "@/lib/payments";
@@ -22,6 +23,15 @@ export async function POST(request: NextRequest) {
     }
 
     const { name, slug, ownerEmail, ownerName, password } = parsed.data;
+
+    // The schema's own floor is 8; the admin panel (Security) sets the real one.
+    const minLength = setting<number>("security.signup_password_min_length");
+    if (password.length < minLength) {
+      throw new ValidationError(`Use a password of at least ${minLength} characters.`, {
+        formErrors: [],
+        fieldErrors: { password: [`Use at least ${minLength} characters`] },
+      });
+    }
 
     // Signup is what creates the tenant, so this check predates any tenant context.
     const existingSlug = await adminPrisma.tenant.findUnique({ where: { slug } });
@@ -92,14 +102,14 @@ export async function POST(request: NextRequest) {
         });
 
         await tx.outreachTemplate.createMany({
-          data: DEFAULT_OUTREACH_TEMPLATES.map((t) => ({ ...t, tenantId: tenant.id, isDefault: true })),
+          data: defaultOutreachTemplates(settingText).map((t) => ({ ...t, tenantId: tenant.id, isDefault: true })),
         });
 
         await tx.interviewProtocol.create({
           data: {
             tenantId: tenant.id,
             jobId: null,
-            instructionText: DEFAULT_PROTOCOL_INSTRUCTION,
+            instructionText: defaultProtocolInstruction(settingText),
             version: 1,
           },
         });

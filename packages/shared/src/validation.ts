@@ -1,5 +1,31 @@
 import { z } from 'zod';
-import { GUARDRAIL_ERROR, MAX_CUSTOM_QUESTIONS, touchesPersonalTopic } from './interviewPlan.js';
+import { savedSetting } from './constants.js';
+import { GUARDRAIL_ERROR, maxCustomQuestions, touchesPersonalTopic } from './interviewPlan.js';
+
+/** Must-haves and good-to-haves a job may list, before the admin panel moves them. */
+export const MAX_MUST_HAVES = 20;
+export const MAX_GOOD_TO_HAVES = 20;
+
+/**
+ * An array capped at a limit read when it is parsed, not when the schema is
+ * built: the schemas below are module-level, and the limits are admin-panel
+ * settings. Reports the same issue `.max(n)` would, so error output is unchanged.
+ */
+const atMost = <T extends z.ZodTypeAny>(item: T, limit: () => number, message?: (n: number) => string) =>
+  z.array(item).superRefine((arr, ctx) => {
+    const max = limit();
+    if (arr.length <= max) return;
+    ctx.addIssue({
+      code: z.ZodIssueCode.too_big,
+      maximum: max,
+      type: 'array',
+      inclusive: true,
+      exact: false,
+      ...(message ? { message: message(max) } : {}),
+    });
+  });
+
+const COUNT_WORDS = ['Zero', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten'];
 
 export const createTenantSchema = z.object({
   name: z.string().min(1).max(120),
@@ -18,8 +44,8 @@ export const createJobSchema = z.object({
   salaryMin: z.coerce.number().int().positive().max(1_000_000_000).nullable().optional(),
   salaryMax: z.coerce.number().int().positive().max(1_000_000_000).nullable().optional(),
   experienceRange: z.string().max(200).nullable().optional(),
-  mustHaves: z.array(z.string()).max(20).default([]),
-  goodToHaves: z.array(z.string()).max(20).default([]),
+  mustHaves: atMost(z.string(), () => savedSetting('limits.must_haves_max', MAX_MUST_HAVES)).default([]),
+  goodToHaves: atMost(z.string(), () => savedSetting('limits.good_to_haves_max', MAX_GOOD_TO_HAVES)).default([]),
 });
 
 export const jobDescriptionSchema = z.object({
@@ -78,10 +104,11 @@ export const interviewProtocolSchema = z.object({
   introduceRole: z.boolean().optional(),
   candidateQuestions: z.boolean().optional(),
   hearBackDays: z.coerce.number().int().min(1).max(30).nullable().optional(),
-  // I13: three at most, enforced here rather than trusted from the form.
-  customQuestions: z
-    .array(guarded(300))
-    .max(MAX_CUSTOM_QUESTIONS, `Three questions at most.`)
+  // I13: three at most (interview.max_custom_questions), enforced here rather
+  // than trusted from the form.
+  customQuestions: atMost(guarded(300), maxCustomQuestions, (n) =>
+    n === 0 ? 'Custom questions are turned off.' : `${COUNT_WORDS[n] ?? n} question${n === 1 ? '' : 's'} at most.`
+  )
     .transform((qs) => qs.map((q) => q.trim()).filter(Boolean))
     .optional(),
 }).superRefine((value, ctx) => {

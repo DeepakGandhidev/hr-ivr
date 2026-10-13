@@ -17,6 +17,7 @@ import { PlivoStream } from './audio/plivoStream.js';
 import { gracefulShutdown } from './utils/shutdown.js';
 import { startPoller } from './ingestion/poller.js';
 import { startInboundSmtp } from './ingestion/inboundSmtp.js';
+import { setting } from '@pratibha/shared/settings-runtime';
 import { startWorkerSettings, followSettings } from './config/live.js';
 
 // Admin panel settings first, so the config below is built from them.
@@ -144,7 +145,8 @@ server.listen(config.port, () => {
 });
 
 // Start the asynchronous CV/email ingestion scheduler alongside the voice server.
-const poller = startPoller(logger, Number(process.env.EMAIL_POLL_INTERVAL_MS) || undefined);
+// The interval is fixed for the life of the timer, so a change applies on restart.
+const poller = startPoller(logger, setting('email.poll_interval_minutes') * 60_000 || undefined);
 
 // Forwarded mail is pushed to us rather than pulled; off unless
 // INBOUND_SMTP_PORT is set, so a dev machine does not try to bind port 25.

@@ -153,7 +153,7 @@ export function PromptEditor({ meta, versions, canEdit, refusal }: { meta: Meta;
                 padding: "8px 10px", borderRadius: 9, background: on ? "var(--ink-strong)" : "transparent", color: on ? "#fff" : "var(--ink)",
               }}>
                 <span style={{ fontWeight: 600 }}>v{v.version}</span>
-                <span style={{ flexGrow: 1, fontSize: 12, opacity: 0.8 }}>{new Date(v.createdAt).toLocaleDateString()}</span>
+                <span style={{ flexGrow: 1, fontSize: 12, opacity: 0.8 }} suppressHydrationWarning>{new Date(v.createdAt).toLocaleDateString()}</span>
                 {v.active ? <span className="chip sm chip-green">Live</span> : live && v.version > live.version ? <span className="chip sm chip-amber">Draft</span> : null}
               </button>
             );

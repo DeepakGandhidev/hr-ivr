@@ -7,6 +7,7 @@ import {
   nextInvoiceNumber,
   writeAuditLog,
 } from "@pratibha/shared";
+import { setting } from "@pratibha/shared/settings-runtime";
 import { cashfreeRequest, ledgerMethod, type CashfreeSubscription } from "@/lib/cashfree";
 import { paymentProvider, sellerIdentity } from "@/lib/payments";
 
@@ -20,15 +21,26 @@ import { paymentProvider, sellerIdentity } from "@/lib/payments";
 
 type Db = Prisma.TransactionClient;
 
-/** How far ahead of the period end a renewal is raised. Mandate debits need notice. */
-const RENEW_AHEAD_MS = 3 * 86_400_000;
+const DAY_MS = 86_400_000;
+
+/**
+ * How far ahead of the period end a renewal is raised. Mandate debits need
+ * notice. Three days unless changed in the admin panel (billing.renew_ahead_days,
+ * never under two).
+ */
+const renewAheadMs = () => setting<number>("billing.renew_ahead_days") * DAY_MS;
 /** Cashfree sends the pre-debit notice at least a day before the debit date. */
 const NOTICE_MS = 26 * 3_600_000;
-/** A failed renewal is retried daily until this long after the period ended. */
-const RETRY_WINDOW_MS = 7 * 86_400_000;
+/**
+ * A failed renewal is retried daily until this long after the period ended:
+ * seven days unless changed in the admin panel (billing.renewal_retry_days).
+ */
+const retryWindowMs = () => setting<number>("billing.renewal_retry_days") * DAY_MS;
 
 /**
  * The ceiling the customer authorises: the configured figure, or ₹15,000.
+ * Configured by CASHFREE_MANDATE_MAX_INR, which the admin panel's
+ * billing.mandate_max_inr overrides at runtime; read here on every call.
  * That is the most UPI AutoPay and card mandates take without additional
  * authentication; above it Cashfree offers no payment mode at all unless AFA
  * is enabled on the account. A plan dearer than this raises the ceiling to its
@@ -150,7 +162,8 @@ export async function chargeInvoice(
 
 /**
  * Raise the next period's invoice and its charge for every subscription with
- * an active mandate whose period ends within three days, and retry yesterday's
+ * an active mandate whose period ends within three days (the renew-ahead
+ * setting), and retry yesterday's
  * failures. Runs hourly in the portal process. One run at a time per process.
  */
 let running = false;
@@ -165,7 +178,7 @@ export async function runRenewals(now: Date = new Date()): Promise<number> {
         status: { in: ["trialing", "active", "past_due"] },
         cancelRequestedAt: null,
         renewalInvoiceId: null,
-        periodEnd: { lte: new Date(now.getTime() + RENEW_AHEAD_MS) },
+        periodEnd: { lte: new Date(now.getTime() + renewAheadMs()) },
         paymentMethods: { some: { provider: "cashfree", mandateStatus: "active" } },
       },
       include: { tenant: { include: { plan: true } } },
@@ -250,14 +263,14 @@ export async function runRenewals(now: Date = new Date()): Promise<number> {
 
 /**
  * A failed renewal: the ledger shows it, the subscription goes past due, and a
- * retry is booked for tomorrow unless the period ended more than a week ago,
- * after which it is left for the team to chase.
+ * retry is booked for tomorrow unless the period ended more than a week ago
+ * (the retry-window setting), after which it is left for the team to chase.
  */
 async function recordFailure(db: Db, tenant: Tenant, invoiceId: string, reason: string, now: Date) {
   const invoice = await db.invoice.findUniqueOrThrow({ where: { id: invoiceId }, include: { subscription: true } });
   const isRenewal = invoice.subscription.renewalInvoiceId === invoice.id;
-  const retryAt = new Date(now.getTime() + 86_400_000);
-  const giveUp = !isRenewal || retryAt.getTime() > invoice.periodStart.getTime() + RETRY_WINDOW_MS;
+  const retryAt = new Date(now.getTime() + DAY_MS);
+  const giveUp = !isRenewal || retryAt.getTime() > invoice.periodStart.getTime() + retryWindowMs();
 
   await db.payment.upsert({
     where: { invoiceId },

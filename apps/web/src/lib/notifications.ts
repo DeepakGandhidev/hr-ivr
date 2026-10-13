@@ -1,3 +1,5 @@
+import { appUrl as publicAppUrlFor } from "@/lib/app-url";
+import { settingText } from "@pratibha/shared/settings-runtime";
 import { sendAsTenant } from "@/lib/email";
 import type { TenantTransactionClient } from "@/lib/authz";
 
@@ -25,6 +27,21 @@ export interface ShortlistNotificationInput {
   candidateName: string;
   score: number;
   reasonSummary: string;
+}
+
+/**
+ * The subject line: the admin panel's wording when set (Messages, Team
+ * notifications), else the built-in one. This mail is sent per candidate, so
+ * {count} is always 1; {candidate} is filled in too, since a subject without
+ * the name hides the one thing the reader needs.
+ */
+export function shortlistSubject(input: Pick<ShortlistNotificationInput, "candidateName" | "jobTitle">): string {
+  const custom = settingText("messages.shortlist_subject", "");
+  if (!custom) return `${input.candidateName} cleared screening for ${input.jobTitle}`;
+  return custom
+    .replaceAll("{job}", input.jobTitle)
+    .replaceAll("{count}", "1")
+    .replaceAll("{candidate}", input.candidateName);
 }
 
 /**
@@ -56,10 +73,10 @@ export async function notifyCandidateShortlisted(
 
     if (recipients.length === 0) return { notified: 0 };
 
-    const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
+    const appUrl = publicAppUrlFor("http://localhost:3000");
     const link = `${appUrl}/${input.tenantSlug}/jobs/${input.jobId}/shortlist`;
 
-    const subject = `${input.candidateName} cleared screening for ${input.jobTitle}`;
+    const subject = shortlistSubject(input);
     const body = [
       `${input.candidateName} scored ${input.score} against ${input.jobTitle} and is now on the draft shortlist.`,
       "",
@@ -68,7 +85,7 @@ export async function notifyCandidateShortlisted(
       "They have not been contacted. Approve the shortlist and press Request interview to send them an invite:",
       link,
       "",
-      `— Pratibha, for ${input.tenantName}`,
+      `— ${settingText("brand.product_name", "Pratibha")}, for ${input.tenantName}`,
     ].join("\n");
 
     let notified = 0;

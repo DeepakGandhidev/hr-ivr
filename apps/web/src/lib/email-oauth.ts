@@ -1,3 +1,4 @@
+import { appUrl as publicAppUrlFor } from "@/lib/app-url";
 import { randomBytes } from "crypto";
 import type { NextRequest } from "next/server";
 import { openSecret, safeEqual, sealSecret } from "@pratibha/shared/crypto";
@@ -58,5 +59,5 @@ export function openOAuthState(state: string | null, cookieNonce: string | undef
  * wins over whatever host header reached the app behind nginx.
  */
 export function publicAppUrl(request: NextRequest): string {
-  return (process.env.NEXT_PUBLIC_APP_URL ?? request.nextUrl.origin).replace(/\/+$/, "");
+  return publicAppUrlFor(request.nextUrl.origin);
 }

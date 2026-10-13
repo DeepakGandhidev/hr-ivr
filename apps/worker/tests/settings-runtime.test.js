@@ -47,7 +47,7 @@ describe('settings runtime', () => {
     delete process.env.MAX_CONCURRENT_CALLS;
   });
 
-  const start = () => startSettings({ app: 'worker', load: async () => rows, saveSnapshot: saved, logger: quiet, intervalMs: 1e9 });
+  const start = () => startSettings({ app: 'worker', load: async () => rows, saveReport: saved, logger: quiet, intervalMs: 1e9 });
 
   it('prefers the panel, then the server .env, then the default', async () => {
     await start();

@@ -6,6 +6,7 @@ import { db } from "@/lib/db";
 import { workspaceDetail } from "@/lib/workspaces";
 import { inr, inrPaise, num, shortDate, longDate, ago } from "@/lib/format";
 import { METHOD_LABEL, sellerIdentity } from "@/lib/ledger";
+import { getSetting } from "@/lib/settings";
 import { gstStateCode } from "@pratibha/shared";
 import { ROLE_LABEL } from "@/lib/auth/roles";
 import { MANDATE_CHIP, workspaceAutopay } from "@/lib/autopay-admin";
@@ -33,7 +34,7 @@ export default async function WorkspaceDetailPage({ params }: { params: { id: st
   const onTrial = tenant.status === "trial";
   const minutesOut = allowance.minutes > 0 && usage.minutesUsed >= allowance.minutes;
   const profile = tenant.companyProfile;
-  const seller = sellerIdentity();
+  const [seller, supportEmail] = await Promise.all([sellerIdentity(), getSetting("brand.support_email")]);
   const sameState = profile?.billingState && gstStateCode(profile.billingState) === gstStateCode(seller.state);
   const members = tenant.users.filter((u) => !u.removedAt);
   const ws = { id: tenant.id, name: tenant.name, status: tenant.status, planKey: tenant.plan.key, planName: tenant.plan.name };
@@ -46,7 +47,7 @@ export default async function WorkspaceDetailPage({ params }: { params: { id: st
       {tenant.status === "suspended" && (
         <div className="notice notice-error">
           Suspended {tenant.statusChangedAt ? shortDate(tenant.statusChangedAt) : ""}. Members see: “This workspace is paused.
-          Write to start@pratibha.tech to resolve it.”
+          Write to {supportEmail || "start@pratibha.tech"} to resolve it.”
         </div>
       )}
 

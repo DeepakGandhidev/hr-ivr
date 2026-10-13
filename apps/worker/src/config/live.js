@@ -29,8 +29,8 @@ export async function startWorkerSettings(logger = console) {
   await startSettings({
     app: 'worker',
     load: () => prisma.platformSetting.findMany({ select: { key: true, value: true } }),
-    saveSnapshot: async (key, value) => {
-      await prisma.platformSetting.upsert({ where: { key }, update: { value }, create: { key, value } });
+    saveReport: async (app, values) => {
+      await prisma.appRuntimeReport.upsert({ where: { app }, update: { values }, create: { app, values } });
     },
     logger,
   });

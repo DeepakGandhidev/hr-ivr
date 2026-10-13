@@ -61,6 +61,8 @@ interface Loaded {
   tuningAllowed: boolean;
   canEdit: boolean;
   tenantName: string;
+  defaults?: Partial<Protocol>;
+  maxCustomQuestions?: number;
 }
 
 /** The migration's defaults, for a workspace that has never saved. */
@@ -153,6 +155,7 @@ export default function InterviewSettingsPage({ params }: { params: { tenant: st
   }, [load]);
 
   const workspaceDefault = useMemo(() => data?.protocols.find((p) => !p.jobId), [data]);
+  const maxCustom = data?.maxCustomQuestions ?? MAX_CUSTOM_QUESTIONS;
   const own = useMemo(() => data?.protocols.find((p) => (p.jobId ?? "") === scope), [data, scope]);
   const job = data?.jobs.find((j) => j.id === scope) ?? null;
   const overriding = data?.jobs.filter((j) => j.overrides) ?? [];
@@ -160,12 +163,13 @@ export default function InterviewSettingsPage({ params }: { params: { tenant: st
   // Switching scope loads that scope's settings, or the workspace default as
   // the starting point, so a new per job override does not begin empty.
   useEffect(() => {
-    const base = own ?? workspaceDefault ?? DEFAULTS;
-    setDraft({ ...DEFAULTS, ...base, customQuestions: Array.isArray(base.customQuestions) ? base.customQuestions : [], jobId: scope || null });
+    const defaults = { ...DEFAULTS, ...(data?.defaults ?? {}) };
+    const base = own ?? workspaceDefault ?? defaults;
+    setDraft({ ...defaults, ...base, customQuestions: Array.isArray(base.customQuestions) ? base.customQuestions : [], jobId: scope || null });
     setFocusText((base.focusAreas ?? []).join(", "));
     setError(null);
     setErrorField(null);
-  }, [scope, own, workspaceDefault]);
+  }, [scope, own, workspaceDefault, data?.defaults]);
 
   function set<K extends keyof Protocol>(key: K, value: Protocol[K]) {
     setDraft((d) => ({ ...d, [key]: value }));
@@ -433,7 +437,7 @@ export default function InterviewSettingsPage({ params }: { params: { tenant: st
             <h2 id={`${uid}-own`} className="is-title">Your three questions</h2>
             <p className="is-desc">Asked word for word in every interview for this scope. Three at most, because each costs a minute.</p>
           </div>
-          {questions.slice(0, MAX_CUSTOM_QUESTIONS).map((q, i) => {
+          {questions.slice(0, maxCustom).map((q, i) => {
             const bad = guardrailOn(q) || errorField === `customQuestions.${i}`;
             return (
               <div key={i}>

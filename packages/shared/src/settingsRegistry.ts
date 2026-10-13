@@ -56,6 +56,8 @@ export interface SettingDef {
   apps: SettingApp[];
   /** Only an Owner may change it (secrets always are). */
   ownerOnly?: boolean;
+  /** A rule a saved text must satisfy, e.g. the disclosure must say it is an AI. */
+  requires?: { pattern: string; message: string };
 }
 
 export type SettingGroupId =
@@ -105,7 +107,7 @@ const A: SettingApp[] = ['admin'];
 export const SETTINGS: SettingDef[] = [
   // ---------------------------------------------------------------- calls
   { key: 'calls.operating_timezone', group: 'calls', section: 'Line hours', label: 'Time zone', type: 'text', default: 'Asia/Kolkata', env: 'OPERATING_TIMEZONE', applies: 'live', apps: K, maxLength: 64, help: 'IANA name, e.g. Asia/Kolkata.' },
-  { key: 'calls.operating_days', group: 'calls', section: 'Line hours', label: 'Open on days', type: 'list', default: ['1', '2', '3', '4', '5', '6', '7'], env: 'OPERATING_DAYS', applies: 'live', apps: K, help: '1 = Monday … 7 = Sunday. Outside these the line answers with the "closed" message.' },
+  { key: 'calls.operating_days', group: 'calls', section: 'Line hours', label: 'Open on days', type: 'list', default: ['1', '2', '3', '4', '5', '6'], env: 'OPERATING_DAYS', applies: 'live', apps: K, help: 'Outside these days the line answers with the "closed" message. Stored as 0 = Sunday … 6 = Saturday.' },
   { key: 'calls.operating_start_hour', group: 'calls', section: 'Line hours', label: 'Opens at hour', type: 'int', default: 0, min: 0, max: 23, unit: 'h', env: 'OPERATING_START_HOUR', applies: 'live', apps: K },
   { key: 'calls.operating_end_hour', group: 'calls', section: 'Line hours', label: 'Closes at hour', type: 'int', default: 24, min: 1, max: 24, unit: 'h', env: 'OPERATING_END_HOUR', applies: 'live', apps: K, help: '24 = midnight. 0 to 24 is round the clock.' },
   { key: 'calls.operating_hours_label', group: 'calls', section: 'Line hours', label: 'Hours as read out', type: 'text', default: '', env: 'OPERATING_HOURS_LABEL', applies: 'live', apps: K, maxLength: 200, help: 'Leave empty to describe the hours above automatically.' },
@@ -120,7 +122,7 @@ export const SETTINGS: SettingDef[] = [
   { key: 'calls.default_duration_minutes', group: 'calls', section: 'Timing', label: 'Interview length when a job sets none', type: 'int', default: 10, min: 2, max: 90, unit: 'min', applies: 'next_call', apps: WK },
   { key: 'calls.max_history_turns', group: 'calls', section: 'Conversation', label: 'Conversation turns the AI remembers', type: 'int', default: 40, min: 10, max: 200, applies: 'next_call', apps: K },
   { key: 'calls.max_tool_chain', group: 'calls', section: 'Conversation', label: 'Actions per caller turn before escalating', type: 'int', default: 4, min: 1, max: 12, applies: 'next_call', apps: K },
-  { key: 'calls.closing_phrases', group: 'calls', section: 'Conversation', label: 'Goodbye phrases that end the call', type: 'list', default: ['have a good day', 'have a great day', 'have a nice day', 'thank you for your time', 'thanks for your time', "that's all for now", "that's all from my side", "that's everything from my side", 'goodbye', 'good bye', 'take care', 'dhanyavaad', 'dhanyawad', 'shukriya', 'alvida'], applies: 'next_call', apps: K, maxLength: 80, help: 'Backstop if the AI says goodbye but forgets to hang up. Only used in the candidate questions stage.' },
+  { key: 'calls.closing_phrases', group: 'calls', section: 'Conversation', label: 'Goodbye phrases that end the call', type: 'list', default: ['have a good day', 'have a great day', 'have a nice day', 'have a good evening', 'have a great evening', 'have a nice evening', 'have a good one', 'have a great one', 'have a nice one', 'thank you for your time', 'thanks for your time', "that's all for now", "that's all from my side", "that's everything from my side", 'goodbye', 'good bye', 'take care', 'dhanyavaad', 'dhanyawad', 'shukriya', 'alvida'], applies: 'next_call', apps: K, maxLength: 80, help: 'Backstop if the AI says goodbye but forgets to hang up. Only used in the candidate questions stage.' },
   { key: 'interview.role_intro_seconds', group: 'calls', section: 'Interview plan estimate', label: 'Role introduction', type: 'int', default: 30, min: 5, max: 600, unit: 's', applies: 'live', apps: W },
   { key: 'interview.screener_seconds', group: 'calls', section: 'Interview plan estimate', label: 'Per screener question', type: 'int', default: 30, min: 5, max: 300, unit: 's', applies: 'live', apps: W },
   { key: 'interview.custom_question_seconds', group: 'calls', section: 'Interview plan estimate', label: 'Per custom question', type: 'int', default: 60, min: 5, max: 600, unit: 's', applies: 'live', apps: W },
@@ -135,11 +137,15 @@ export const SETTINGS: SettingDef[] = [
 
   // ---------------------------------------------------------------- scripts
   { key: 'scripts.agent_name', group: 'scripts', section: 'Identity', label: 'Agent name', type: 'text', default: 'Pratibha', applies: 'next_call', apps: K, maxLength: 40, help: 'Used when a job does not set its own interviewer name.' },
-  { key: 'scripts.disclosure', group: 'scripts', section: 'Identity', label: 'Opening disclosure (unknown callers)', type: 'textarea', default: "Hello, thanks for calling. My name is Pratibha, and I'm an AI hiring assistant — not a human. I'm here to run first-round conversations with shortlisted candidates. This call may be recorded for review.", applies: 'next_call', apps: K, maxLength: 600, help: 'Spoken before the AI has any control of the call. Must say it is an AI.' },
+  { key: 'scripts.disclosure', group: 'scripts', section: 'Identity', label: 'Opening disclosure (unknown callers)', type: 'textarea', default: "Hello, thanks for calling. My name is Pratibha, and I'm an AI hiring assistant — not a human. I'm here to run first-round conversations with shortlisted candidates. This call may be recorded for review.", applies: 'next_call', apps: K, maxLength: 600, help: 'Spoken before the AI has any control of the call. Must say it is an AI.', requires: { pattern: '\\b(AI|A\\.I\\.|artificial intelligence)\\b', message: 'must tell the caller they are speaking to an AI.' } },
   { key: 'scripts.closed', group: 'scripts', section: 'Line', label: 'Outside line hours', type: 'textarea', default: "Thanks for calling. Our first round calls are answered {hours}, India time. Please call back during those hours, and we'll be glad to speak with you.", applies: 'live', apps: K, maxLength: 600, help: '{hours} is replaced with the line hours.' },
   { key: 'scripts.busy', group: 'scripts', section: 'Line', label: 'All lines busy', type: 'textarea', default: 'Thanks for calling. All our lines are busy at the moment. Please call back in a few minutes.', applies: 'live', apps: K, maxLength: 600 },
   { key: 'scripts.speak_language', group: 'scripts', section: 'Line', label: 'Language of those two messages', type: 'text', default: 'en-IN', applies: 'live', apps: K, maxLength: 10 },
   { key: 'scripts.paused', group: 'scripts', section: 'Line', label: 'Workspace paused', type: 'textarea', default: "Thank you for calling. Interviews for this role are paused at the moment, so we can't go ahead today. The team will be in touch by email.", applies: 'next_call', apps: K, maxLength: 600 },
+  { key: 'scripts.already_interviewed', group: 'scripts', section: 'Line', label: 'Caller already interviewed', type: 'textarea', default: 'We already have a completed interview on file for this role. Thank you for calling, and the team will be in touch by email if needed.', applies: 'next_call', apps: K, maxLength: 600 },
+  { key: 'scripts.window_closed', group: 'scripts', section: 'Line', label: "Outside the job's call window", type: 'textarea', default: 'Thanks for calling. Our interview lines are currently closed. Please call back during the scheduled call window.', applies: 'next_call', apps: K, maxLength: 600 },
+  { key: 'scripts.did_not_catch', group: 'scripts', section: 'Conversation', label: 'Did not catch that', type: 'text', default: "Sorry, I didn't quite catch that. Could you say it again?", applies: 'next_call', apps: K, maxLength: 300 },
+  { key: 'scripts.something_wrong', group: 'scripts', section: 'Conversation', label: 'AI got stuck mid-call', type: 'textarea', default: "I'm sorry, something has gone wrong on my end. I'll flag this for the team and they'll be in touch by email.", applies: 'next_call', apps: K, maxLength: 600 },
   { key: 'scripts.time_up', group: 'scripts', section: 'Ending', label: 'Interview time is up', type: 'textarea', default: "That's all the time we have for the interview. Thank you for talking me through your experience — the team will review this and get back to you by email.", applies: 'next_call', apps: K, maxLength: 600 },
   { key: 'scripts.technical_failure', group: 'scripts', section: 'Ending', label: 'Technical failure', type: 'textarea', default: "I'm sorry, I'm having trouble on my end. Please call back, and I'll flag this for the team.", applies: 'next_call', apps: K, maxLength: 600 },
   { key: 'scripts.escalate_human', group: 'scripts', section: 'Escalation', label: 'Caller asks for a human', type: 'textarea', default: "Of course, that's no problem at all. I'll pass that on to the team and someone will be in touch with you by email. Thanks very much for your time today.", applies: 'next_call', apps: K, maxLength: 600 },
@@ -189,7 +195,7 @@ export const SETTINGS: SettingDef[] = [
   // ---------------------------------------------------------------- screening
   { key: 'screening.suggest_threshold', group: 'screening', section: 'Shortlisting', label: 'Suggest for shortlist at score', type: 'int', default: 70, min: 1, max: 100, applies: 'live', apps: W, help: 'Drives the Suggested chip and the green score bars. A job with its own threshold keeps it.' },
   { key: 'screening.must_have_weight', group: 'screening', section: 'Criteria weights', label: 'Must-have weight', type: 'int', default: 5, min: 1, max: 10, applies: 'next_call', apps: K },
-  { key: 'screening.nice_to_have_weight', group: 'screening', section: 'Criteria weights', label: 'Nice-to-have weight', type: 'int', default: 3, min: 0, max: 10, applies: 'next_call', apps: K },
+  { key: 'screening.nice_to_have_weight', group: 'screening', section: 'Criteria weights', label: 'Nice-to-have weight', type: 'int', default: 3, min: 0, max: 10, applies: 'next_call', apps: K, help: 'Keep it below the must-have weight: the report treats anything at or above that weight as a must-have.' },
   { key: 'screening.queue_interval_seconds', group: 'screening', section: 'Automatic screening', label: 'Screening queue runs every', type: 'int', default: 60, min: 10, max: 3600, unit: 's', applies: 'restart', apps: W },
   { key: 'pipeline.auto_screen_batch', group: 'screening', section: 'Automatic screening', label: 'Candidates per screening run', type: 'int', default: 10, min: 1, max: 200, applies: 'live', apps: W },
   { key: 'pipeline.junk_hint', group: 'screening', section: 'Pipeline', label: 'Junk hint on the Pipeline', type: 'bool', default: true, applies: 'live', apps: W, help: 'No phone, no job and a subject-sourced name together suggest "Not an application".' },
@@ -217,15 +223,12 @@ export const SETTINGS: SettingDef[] = [
   { key: 'billing.seller_address', group: 'billing', section: 'Tax and invoices', label: 'Seller address', type: 'textarea', default: '', env: 'INVOICE_SELLER_ADDRESS', applies: 'live', apps: ['web', 'admin'], maxLength: 400, ownerOnly: true },
   { key: 'billing.seller_state', group: 'billing', section: 'Tax and invoices', label: 'Seller state', type: 'text', default: 'Karnataka', env: 'INVOICE_SELLER_STATE', applies: 'live', apps: ['web', 'admin'], maxLength: 60, ownerOnly: true, help: 'Decides CGST+SGST (same state) or IGST.' },
   { key: 'billing.invoice_prefix', group: 'billing', section: 'Tax and invoices', label: 'Invoice number prefix', type: 'text', default: 'PMT', env: 'INVOICE_NUMBER_PREFIX', applies: 'live', apps: ['web', 'admin'], maxLength: 10, ownerOnly: true },
-  { key: 'billing.overage_minute_inr', group: 'billing', section: 'Overage', label: 'Price per extra interview minute', type: 'int', default: 15, min: 0, max: 1000, unit: '₹', applies: 'live', apps: W, ownerOnly: true },
-  { key: 'billing.overage_screening_inr', group: 'billing', section: 'Overage', label: 'Price per extra screening', type: 'int', default: 5, min: 0, max: 1000, unit: '₹', applies: 'live', apps: W, ownerOnly: true },
   { key: 'billing.quota_warning_percent', group: 'billing', section: 'Overage', label: 'Warn customers at', type: 'int', default: 80, min: 10, max: 99, unit: '% used', applies: 'live', apps: W },
   { key: 'billing.average_interview_minutes', group: 'billing', section: 'Overage', label: 'Minutes per interview (for "≈ N interviews")', type: 'int', default: 10, min: 1, max: 90, applies: 'live', apps: W },
   { key: 'billing.renew_ahead_days', group: 'billing', section: 'Renewals', label: 'Raise a renewal this many days early', type: 'int', default: 3, min: 2, max: 14, unit: 'days', applies: 'live', apps: W, ownerOnly: true, help: 'Mandate debits need notice; at least 2 days.' },
   { key: 'billing.renewal_retry_days', group: 'billing', section: 'Renewals', label: 'Retry a failed renewal for', type: 'int', default: 7, min: 0, max: 30, unit: 'days', applies: 'live', apps: W, ownerOnly: true },
   { key: 'billing.mandate_max_inr', group: 'billing', section: 'Renewals', label: 'AutoPay mandate ceiling', type: 'int', default: 15000, min: 1000, max: 1000000, unit: '₹', env: 'CASHFREE_MANDATE_MAX_INR', applies: 'live', apps: W, ownerOnly: true, help: 'Above ₹15,000 UPI and card mandates need extra authentication (AFA).' },
   { key: 'billing.data_retention_days', group: 'billing', section: 'Cancellation', label: 'Delete a cancelled workspace after', type: 'int', default: 30, min: 7, max: 365, unit: 'days', applies: 'live', apps: W, ownerOnly: true },
-  { key: 'billing.cancel_reasons', group: 'billing', section: 'Cancellation', label: 'Cancellation reasons offered', type: 'list', default: ['Too expensive', 'Not hiring right now', 'Missing a feature I need', 'Switching to another tool', 'Other'], applies: 'live', apps: W, maxLength: 80 },
   { key: 'refund.window_days', group: 'billing', section: 'Refunds', label: 'Refund window', type: 'int', default: 7, min: 0, max: 60, unit: 'days', applies: 'live', apps: A, ownerOnly: true },
   { key: 'refund.first_payment_max_usage_percent', group: 'billing', section: 'Refunds', label: 'Refundable if usage is under', type: 'int', default: 20, min: 0, max: 100, unit: '%', applies: 'live', apps: A, ownerOnly: true },
 
@@ -233,21 +236,22 @@ export const SETTINGS: SettingDef[] = [
   { key: 'messages.sender_name', group: 'messages', section: 'Senders', label: 'Product name in sender', type: 'text', default: 'Pratibha', applies: 'live', apps: W, maxLength: 40, help: 'Mail goes out as "<Company> via <this>".' },
   { key: 'messages.from_domain', group: 'messages', section: 'Senders', label: 'Sending domain', type: 'text', default: 'mail.pratibha.tech', env: 'RESEND_FROM_DOMAIN', applies: 'live', apps: ['web', 'admin'], maxLength: 120, help: 'Must be verified in Resend.' },
   { key: 'messages.from_override', group: 'messages', section: 'Senders', label: 'Send everything from (override)', type: 'text', default: '', env: 'RESEND_FROM_EMAIL', applies: 'live', apps: W, maxLength: 200, help: 'Leave empty to use per-workspace addresses on the sending domain.' },
+  { key: 'messages.admin_from', group: 'messages', section: 'Senders', label: 'Admin panel emails come from', type: 'text', default: '', env: 'ADMIN_EMAIL_FROM', applies: 'live', apps: A, maxLength: 200, help: 'Invites and sign-in codes for admins. Empty uses the sending domain.' },
   { key: 'messages.transport', group: 'messages', section: 'Senders', label: 'Candidate email goes through', type: 'select', default: 'auto', options: [{ value: 'auto', label: "The workspace's own mailbox when connected" }, { value: 'resend', label: 'Always Resend' }], env: 'EMAIL_TRANSPORT', applies: 'live', apps: W },
-  { key: 'messages.invite_subject', group: 'messages', section: 'Default templates for new workspaces', label: 'Interview invite: subject', type: 'text', default: '', applies: 'live', apps: W, maxLength: 200, help: 'Empty keeps the built-in template.' },
-  { key: 'messages.invite_body', group: 'messages', section: 'Default templates for new workspaces', label: 'Interview invite: body', type: 'textarea', default: '', applies: 'live', apps: W, maxLength: 5000 },
-  { key: 'messages.rejection_subject', group: 'messages', section: 'Default templates for new workspaces', label: 'Rejection: subject', type: 'text', default: '', applies: 'live', apps: W, maxLength: 200 },
-  { key: 'messages.rejection_body', group: 'messages', section: 'Default templates for new workspaces', label: 'Rejection: body', type: 'textarea', default: '', applies: 'live', apps: W, maxLength: 5000 },
-  { key: 'messages.reminder_subject', group: 'messages', section: 'Default templates for new workspaces', label: 'Reminder: subject', type: 'text', default: '', applies: 'live', apps: W, maxLength: 200 },
-  { key: 'messages.reminder_body', group: 'messages', section: 'Default templates for new workspaces', label: 'Reminder: body', type: 'textarea', default: '', applies: 'live', apps: W, maxLength: 5000 },
-  { key: 'messages.protocol_instruction', group: 'messages', section: 'Default templates for new workspaces', label: 'Default interviewer instruction', type: 'textarea', default: '', applies: 'live', apps: W, maxLength: 5000, help: 'Empty keeps the built-in instruction.' },
-  { key: 'messages.shortlist_subject', group: 'messages', section: 'Team notifications', label: 'Shortlist ready: subject', type: 'text', default: '', applies: 'live', apps: W, maxLength: 200, help: 'Empty keeps the built-in wording. {job} and {count} are filled in.' },
+  { key: 'messages.invite_subject', group: 'messages', section: 'Default templates for new workspaces', label: 'Interview invite: subject', type: 'text', default: '', applies: 'live', apps: ['web', 'admin'], maxLength: 200, help: 'Empty keeps the built-in template.' },
+  { key: 'messages.invite_body', group: 'messages', section: 'Default templates for new workspaces', label: 'Interview invite: body', type: 'textarea', default: '', applies: 'live', apps: ['web', 'admin'], maxLength: 5000 },
+  { key: 'messages.rejection_subject', group: 'messages', section: 'Default templates for new workspaces', label: 'Rejection: subject', type: 'text', default: '', applies: 'live', apps: ['web', 'admin'], maxLength: 200 },
+  { key: 'messages.rejection_body', group: 'messages', section: 'Default templates for new workspaces', label: 'Rejection: body', type: 'textarea', default: '', applies: 'live', apps: ['web', 'admin'], maxLength: 5000 },
+  { key: 'messages.reminder_subject', group: 'messages', section: 'Default templates for new workspaces', label: 'Reminder: subject', type: 'text', default: '', applies: 'live', apps: ['web', 'admin'], maxLength: 200 },
+  { key: 'messages.reminder_body', group: 'messages', section: 'Default templates for new workspaces', label: 'Reminder: body', type: 'textarea', default: '', applies: 'live', apps: ['web', 'admin'], maxLength: 5000 },
+  { key: 'messages.protocol_instruction', group: 'messages', section: 'Default templates for new workspaces', label: 'Default interviewer instruction', type: 'textarea', default: '', applies: 'live', apps: ['web', 'admin'], maxLength: 5000, help: 'Empty keeps the built-in instruction.' },
+  { key: 'messages.shortlist_subject', group: 'messages', section: 'Team notifications', label: 'Shortlist ready: subject', type: 'text', default: '', applies: 'live', apps: W, maxLength: 200, help: 'Empty keeps the built-in wording. {job} and {candidate} are filled in.' },
 
   // ---------------------------------------------------------------- brand
-  { key: 'brand.product_name', group: 'brand', section: 'Product', label: 'Product name', type: 'text', default: 'Pratibha', applies: 'live', apps: W, maxLength: 40 },
-  { key: 'brand.site_title', group: 'brand', section: 'Product', label: 'Browser title', type: 'text', default: 'Pratibha — AI Hiring Agent', applies: 'restart', apps: W, maxLength: 100 },
-  { key: 'brand.site_description', group: 'brand', section: 'Product', label: 'Site description', type: 'text', default: 'Screen and interview candidates automatically, from application to shortlist.', applies: 'restart', apps: W, maxLength: 300 },
-  { key: 'brand.support_email', group: 'brand', section: 'Contact', label: 'Support email', type: 'text', default: 'start@pratibha.tech', applies: 'live', apps: W, maxLength: 120, help: 'Shown on paused workspaces, payment problems and data requests.' },
+  { key: 'brand.product_name', group: 'brand', section: 'Product', label: 'Product name', type: 'text', default: 'Pratibha', applies: 'live', apps: ['web', 'admin'], maxLength: 40 },
+  { key: 'brand.site_title', group: 'brand', section: 'Product', label: 'Browser title', type: 'text', default: 'Pratibha — AI Hiring Agent', applies: 'restart', apps: W, maxLength: 100, help: 'Pages built ahead of time keep the old title until the next deploy.' },
+  { key: 'brand.site_description', group: 'brand', section: 'Product', label: 'Site description', type: 'text', default: 'Screen and interview candidates automatically, from application to shortlist.', applies: 'restart', apps: W, maxLength: 300, help: 'Pages built ahead of time keep the old description until the next deploy.' },
+  { key: 'brand.support_email', group: 'brand', section: 'Contact', label: 'Support email', type: 'text', default: 'start@pratibha.tech', applies: 'live', apps: ['web', 'admin'], maxLength: 120, help: 'Shown on paused workspaces, payment problems and data requests.' },
   { key: 'brand.app_url', group: 'brand', section: 'URLs', label: 'Portal URL', type: 'text', default: 'https://pratibha.tech', env: 'NEXT_PUBLIC_APP_URL', applies: 'live', apps: W, maxLength: 200, ownerOnly: true, help: 'Used in links in emails and payment redirects. Must match the OAuth redirect URIs.' },
   { key: 'brand.public_base_url', group: 'brand', section: 'URLs', label: 'Public base URL (worker and logos)', type: 'text', default: 'https://hiring.promonkey.tech', env: 'PUBLIC_BASE_URL', applies: 'live', apps: WK, maxLength: 200, ownerOnly: true },
   { key: 'brand.public_ws_url', group: 'brand', section: 'URLs', label: 'Call audio stream URL', type: 'text', default: 'wss://hiring.promonkey.tech/pratibha/stream', env: 'PUBLIC_WS_URL', applies: 'next_call', apps: K, maxLength: 200, ownerOnly: true, help: 'Must be wss:// for a real number.' },
@@ -272,10 +276,11 @@ export const SETTINGS: SettingDef[] = [
   { key: 'features.payment_provider', group: 'features', section: 'Sign-up and billing', label: 'Payment provider', type: 'select', default: 'manual', options: [{ value: 'cashfree', label: 'Cashfree' }, { value: 'manual', label: 'Manual (record payments by hand)' }], env: 'PAYMENT_PROVIDER', applies: 'live', apps: W, ownerOnly: true },
   { key: 'features.renewals_enabled', group: 'features', section: 'Sign-up and billing', label: 'Automatic renewals', type: 'bool', default: true, applies: 'live', apps: W, ownerOnly: true },
   { key: 'features.screening_queue_enabled', group: 'features', section: 'Background jobs', label: 'Automatic CV screening', type: 'bool', default: true, applies: 'live', apps: W },
-  { key: 'features.two_factor', group: 'features', section: 'Portal', label: 'Two-step verification card in My profile', type: 'bool', default: false, env: 'NEXT_PUBLIC_FEATURE_TWO_FACTOR', applies: 'restart', apps: W },
+  { key: 'features.two_factor', group: 'features', section: 'Portal', label: 'Two-step verification card in My profile', type: 'bool', default: false, env: 'NEXT_PUBLIC_FEATURE_TWO_FACTOR', applies: 'live', apps: W },
 
   // ---------------------------------------------------------------- security
-  { key: 'security.password_min_length', group: 'security', section: 'Portal passwords', label: 'Minimum password length', type: 'int', default: 10, min: 8, max: 64, unit: 'chars', applies: 'live', apps: W, help: 'Applies to sign-up and password changes.' },
+  { key: 'security.password_min_length', group: 'security', section: 'Portal passwords', label: 'Minimum length when changing a password', type: 'int', default: 10, min: 8, max: 64, unit: 'chars', applies: 'live', apps: W },
+  { key: 'security.signup_password_min_length', group: 'security', section: 'Portal passwords', label: 'Minimum length at sign-up', type: 'int', default: 8, min: 8, max: 64, unit: 'chars', applies: 'live', apps: W },
   { key: 'security.plivo_verify_signature', group: 'security', section: 'Phone line', label: 'Verify that calls really come from Plivo', type: 'bool', default: true, env: 'PLIVO_VERIFY_SIGNATURE', applies: 'next_call', apps: K, ownerOnly: true, help: 'Off only for local testing.' },
 
   // ---------------------------------------------------------------- integrations
@@ -354,6 +359,7 @@ export function validateSettingValue(def: SettingDef, raw: unknown): ValidationR
       const max = def.maxLength ?? (def.type === 'secret' ? 4000 : 2000);
       if (v.length > max) return fail(`at most ${max} characters.`);
       if (/[\u0000]/.test(v)) return fail('contains an invalid character.');
+      if (def.requires && v && !new RegExp(def.requires.pattern, 'i').test(v)) return fail(def.requires.message);
       return { ok: true, value: v };
     }
 
@@ -381,7 +387,7 @@ export function settingFromEnvString(def: SettingDef, raw: string): unknown {
   switch (def.type) {
     case 'bool':
       if (def.env === 'VERIFY_CALLER_EMAIL' || def.env === 'PLIVO_VERIFY_SIGNATURE') return raw !== 'false';
-      return raw === 'true';
+      return ['true', 'on', '1', 'yes'].includes(raw.trim().toLowerCase());
     case 'int':
     case 'decimal': {
       const n = Number(raw);

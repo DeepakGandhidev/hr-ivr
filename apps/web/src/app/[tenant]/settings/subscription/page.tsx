@@ -45,6 +45,8 @@ interface Payload {
   topUpPacks: Array<{ id: string; kind: "minutes" | "screenings"; quantity: number; minutes: number; pricePaise: number }>;
   gateway: { name: string; canCharge: boolean; mode: "sandbox" | "production" | null };
   canManage: boolean;
+  /** Days a cancelled workspace's data is kept (admin setting). */
+  retentionDays?: number;
   billingPhone: string | null;
   checkoutStatus: "paid" | "pending" | "failed" | null;
 }
@@ -247,7 +249,7 @@ export default function SubscriptionPage({ params }: { params: { tenant: string 
         <div className="notice notice-error" style={{ marginBottom: 16 }}>
           <strong>Scheduled to end</strong> on{" "}
           {new Date(subscription.periodEnd).toLocaleDateString("en-IN")}. Your data
-          becomes read-only then and is deleted 30 days later.
+          becomes read-only then and is deleted {data.retentionDays ?? 30} days later.
           {data.canManage && (
             <button
               className="sm"
@@ -543,7 +545,7 @@ export default function SubscriptionPage({ params }: { params: { tenant: string 
                 {new Date(subscription.periodEnd).toLocaleDateString("en-IN")}. After
                 that your workspace becomes <strong>read-only</strong> — you can
                 still read candidates, transcripts and reports, but not run new
-                interviews. <strong>30 days later the data is deleted</strong> and
+                interviews. <strong>{data.retentionDays ?? 30} days later the data is deleted</strong> and
                 cannot be recovered.
               </div>
 

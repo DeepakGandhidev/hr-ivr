@@ -19,7 +19,7 @@ interface PublicPlan {
  * and approve AutoPay in one Cashfree checkout. Prices come from the public
  * pricing feed, the same one the website reads, so the two cannot disagree.
  */
-export function ActivateWorkspace({ tenant, name, isOwner }: { tenant: string; name: string; isOwner: boolean }) {
+export function ActivateWorkspace({ tenant, name, isOwner, gstRatePercent = 18 }: { tenant: string; name: string; isOwner: boolean; gstRatePercent?: number }) {
   const [plans, setPlans] = useState<PublicPlan[]>([]);
   const [plan, setPlan] = useState<PublicPlan["key"]>("starter");
   const [phone, setPhone] = useState("");
@@ -162,7 +162,7 @@ export function ActivateWorkspace({ tenant, name, isOwner }: { tenant: string; n
                 {busy ? "Opening Cashfree…" : chosen ? `Pay ${formatInr(totalPaise)} and activate` : "Pay and activate"}
               </button>
               <p className="subtle" style={{ margin: 0, fontSize: 12, textAlign: "center" }}>
-                Includes 18% GST. Secure payment by Cashfree with UPI AutoPay or card.
+                Includes {gstRatePercent}% GST. Secure payment by Cashfree with UPI AutoPay or card.
               </p>
             </form>
           </>

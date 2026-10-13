@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import { SMTPServer } from 'smtp-server';
 import { prisma } from '@pratibha/prisma';
 import { inboundDomain } from '@pratibha/shared/mail-oauth';
+import { setting } from '@pratibha/shared/settings-runtime';
 
 import { normalise } from './imapClient.js';
 import { ingestMessage, loadOpenJobs } from './poller.js';
@@ -22,7 +23,6 @@ import { forwardTokenFromRecipient, parseGmailForwardingConfirmation, unwrapForw
  * That makes it useless as a relay and keeps it from generating backscatter.
  */
 
-const MAX_MESSAGE_BYTES = 30 * 1024 * 1024;
 const MAX_RECIPIENTS = 5;
 
 function smtpError(message, responseCode) {
@@ -118,6 +118,10 @@ export function startInboundSmtp(logger = console, env = process.env) {
     }
   }
 
+  // smtp-server takes the size limit at construction (it is advertised in the
+  // EHLO reply), so `email.inbound_max_mb` applies when the worker restarts.
+  const maxMessageBytes = setting('email.inbound_max_mb') * 1024 * 1024;
+
   const server = new SMTPServer({
     name: domain,
     banner: 'Pratibha inbound mail',
@@ -125,7 +129,7 @@ export function startInboundSmtp(logger = console, env = process.env) {
     ...tls,
     authOptional: true,
     disabledCommands: ['AUTH'],
-    size: MAX_MESSAGE_BYTES,
+    size: maxMessageBytes,
     maxClients: 50,
     socketTimeout: 60_000,
     closeTimeout: 30_000,

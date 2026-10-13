@@ -1,9 +1,10 @@
 import { redirect } from "next/navigation";
 import { adminPrisma } from "@pratibha/prisma";
 import { createClient } from "@/lib/supabase/server";
-import { PAUSED_STATUSES, WORKSPACE_PAUSED_NOTICE } from "@/lib/authz";
+import { PAUSED_STATUSES, workspacePausedNotice } from "@/lib/authz";
 import { TenantNav } from "@/components/TenantNav";
 import { ActivateWorkspace } from "@/components/ActivateWorkspace";
+import { gstRatePercent } from "@pratibha/shared";
 import "@/app/jobs-module.css";
 
 interface TenantLayoutProps {
@@ -30,14 +31,14 @@ export default async function TenantLayout({ children, params }: TenantLayoutPro
     return (
       <main style={{ maxWidth: 520, margin: "96px auto", padding: 24, textAlign: "center" }}>
         <h1 style={{ marginBottom: 12 }}>{member.tenant.name}</h1>
-        <p className="notice" style={{ fontSize: 16 }}>{WORKSPACE_PAUSED_NOTICE}</p>
+        <p className="notice" style={{ fontSize: 16 }}>{workspacePausedNotice()}</p>
       </main>
     );
   }
 
   // Signed up but not yet paid: the activation screen, and nothing else.
   if (member?.tenant.slug === tenant && member.tenant.status === "pending_payment") {
-    return <ActivateWorkspace tenant={tenant} name={member.tenant.name} isOwner={member.role === "owner"} />;
+    return <ActivateWorkspace tenant={tenant} name={member.tenant.name} isOwner={member.role === "owner"} gstRatePercent={gstRatePercent()} />;
   }
 
   return (

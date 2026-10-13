@@ -1,5 +1,6 @@
 import { prisma } from '@pratibha/prisma';
 import { OAuthRevokedError } from '@pratibha/shared/mail-oauth';
+import { setting } from '@pratibha/shared/settings-runtime';
 
 import { fetchNewMessages, watchMailbox } from './imapClient.js';
 import { createCandidateFromEmail } from './createCandidate.js';
@@ -18,12 +19,13 @@ const TEN_MINUTES_MS = 10 * 60 * 1000;
 //
 // Held in memory rather than on the row: this needs no migration, and a worker
 // restart resetting the backoff is acceptable because a restart is rare and
-// deliberate. The cap matters more than the curve - after ROLL_OFF consecutive
-// failures the mailbox is left alone entirely until someone fixes it and the
-// settings panel re-tests the connection.
+// deliberate. The cap matters more than the curve - after `email.failure_rolloff`
+// consecutive failures (12 by default) the mailbox is left alone entirely until
+// someone fixes it and the settings panel re-tests the connection.
 const BACKOFF_BASE_MS = 5 * 60 * 1000;
 const BACKOFF_CAP_MS = 6 * 60 * 60 * 1000;
-const ROLL_OFF_AFTER = 12;
+
+const rollOffAfter = () => setting('email.failure_rolloff');
 
 const failures = new Map();
 
@@ -35,7 +37,7 @@ function backoffFor(attempts) {
 function inBackoff(connectionId, now = Date.now()) {
   const record = failures.get(connectionId);
   if (!record) return false;
-  if (record.attempts >= ROLL_OFF_AFTER) return true;
+  if (record.attempts >= rollOffAfter()) return true;
   return now < record.nextAttemptAt;
 }
 
@@ -252,7 +254,7 @@ export async function pollAllConnections(logger = console) {
       logger.info?.({ connectionId: connection.id, address: connection.address, ...result }, 'Mailbox polled');
     } catch (err) {
       const { attempts, nextAttemptAt } = recordFailure(connection.id);
-      const rolledOff = attempts >= ROLL_OFF_AFTER;
+      const rolledOff = attempts >= rollOffAfter();
 
       logger.error?.({
         connectionId: connection.id,

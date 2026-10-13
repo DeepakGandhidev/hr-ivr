@@ -1,9 +1,10 @@
-import { Anthropic } from '@anthropic-ai/sdk';
 import { prisma } from '@pratibha/prisma';
+import { setting } from '@pratibha/shared/settings-runtime';
 import { samplingFor, thinkingFor } from './sampling.js';
 import { createAssessmentReport } from '../db/index.js';
 import { cvList } from './cv.js';
 import { formatBandSpoken, formatRupeesSpoken } from '@pratibha/shared';
+import { liveAnthropicClient } from './anthropicClient.js';
 
 const INTERNAL_RECOMMENDATIONS = ['pursue', 'hold', 'do_not_pursue'];
 
@@ -132,6 +133,10 @@ export function requirementFit(input, criteria) {
   const byId = new Map((criteria ?? []).map(c => [c.id, c]));
   const seen = new Set();
   const out = [];
+  const maxChars = setting('report.evidence_chars');
+  // Criteria carry a weight, not a kind; must-haves are the ones weighted as
+  // such, whatever the must-have weight is currently set to.
+  const mustWeight = setting('screening.must_have_weight');
 
   for (const row of input) {
     const criterion = byId.get(row?.criterion_id);
@@ -144,9 +149,9 @@ export function requirementFit(input, criteria) {
     out.push({
       criterionId: criterion.id,
       requirement: criterion.criterion,
-      kind: criterion.weight >= 5 ? 'must' : 'good',
+      kind: criterion.weight >= mustWeight ? 'must' : 'good',
       status: row.status,
-      evidence: evidence.length > 400 ? `${evidence.slice(0, 397)}…` : evidence,
+      evidence: evidence.length > maxChars ? `${evidence.slice(0, maxChars - 3)}…` : evidence,
     });
   }
 
@@ -202,10 +207,17 @@ export class PostCallAnalyst {
       orderBy: { version: 'desc' },
     }));
     this.saveReport = deps.saveReport ?? createAssessmentReport;
-    this.anthropic = new Anthropic({
-      apiKey: config.anthropic.apiKey,
-      ...(config.anthropic.baseUrl ? { baseURL: config.anthropic.baseUrl } : {})
-    });
+    this.liveClient = liveAnthropicClient(config);
+    this.clientOverride = null;
+  }
+
+  /** Rebuilt when the key or endpoint changes; tests may replace it. */
+  get anthropic() {
+    return this.clientOverride ?? this.liveClient();
+  }
+
+  set anthropic(client) {
+    this.clientOverride = client;
   }
 
   async analyse(session) {
@@ -224,8 +236,8 @@ export class PostCallAnalyst {
 
     const response = await this.anthropic.messages.create({
       model: this.config.anthropic.analysisModel,
-      max_tokens: 16000,
-      ...samplingFor(this.config.anthropic.analysisModel, 0),
+      max_tokens: setting('ai.analysis_max_tokens'),
+      ...samplingFor(this.config.anthropic.analysisModel, setting('ai.analysis_temperature')),
       ...thinkingFor(this.config.anthropic.analysisModel),
       system,
       tools: [SCHEMA],
@@ -234,7 +246,7 @@ export class PostCallAnalyst {
         role: 'user',
         content: `ROLE: ${session.job?.title ?? ''}\n` +
           `JOB DESCRIPTION\n${session.latestApprovedJd?.bodyMd ?? session.job?.title ?? ''}\n\n` +
-          `SCREENING CRITERIA\n${session.criteria.map(c => `[id ${c.id}] ${c.criterion} (weight ${c.weight}/5). ${c.evaluation_guidance ?? ''}`).join('\n')}\n\n` +
+          `SCREENING CRITERIA\n${session.criteria.map(c => `[id ${c.id}] ${c.criterion} (weight ${c.weight}/${setting('screening.must_have_weight')}). ${c.evaluation_guidance ?? ''}`).join('\n')}\n\n` +
           `CANDIDATE CV SUMMARY\n${this.#cvSummary(session.candidate)}\n\n` +
           `TRANSCRIPT\n${transcript}`
       }]

@@ -1,3 +1,4 @@
+import { appUrl as publicAppUrlFor } from "@/lib/app-url";
 import { NextRequest, NextResponse } from "next/server";
 import { Action, ValidationError, writeAuditLog } from "@pratibha/shared";
 import { authorizeTenant } from "@/lib/authz";
@@ -47,7 +48,7 @@ export async function POST(
     // Ours, and unique per attempt: an abandoned checkout leaves a pending row
     // behind, and the next attempt must not collide with it at the gateway.
     const reference = `prt_${subscription.id}_${Date.now()}`;
-    const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? request.nextUrl.origin;
+    const appUrl = publicAppUrlFor(request.nextUrl.origin);
 
     const setup = await provider.createMandate({
       tenantId: ctx.tenant.id,

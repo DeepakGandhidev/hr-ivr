@@ -33,7 +33,7 @@ export interface SettingsRuntimeOptions {
   app: SettingApp;
   load: () => Promise<SettingRow[]>;
   /** Persist what this process is actually running with, for the admin panel. */
-  saveSnapshot?: (key: string, value: unknown) => Promise<void>;
+  saveReport?: (app: SettingApp, values: Record<string, unknown>) => Promise<void>;
   intervalMs?: number;
   logger?: { warn?: (...args: unknown[]) => void; info?: (...args: unknown[]) => void };
 }
@@ -185,14 +185,16 @@ export async function refreshSettings(): Promise<boolean> {
     }
   }
 
-  if (options.saveSnapshot) {
+  if (options.saveReport) {
     const snap = snapshot(options.app);
     const json = JSON.stringify(snap);
     if (json !== state.lastSnapshot) {
-      state.lastSnapshot = json;
       await options
-        .saveSnapshot(`${RUNTIME_SNAPSHOT_PREFIX}${options.app}`, { at: new Date().toISOString(), values: snap })
-        .catch((err) => options.logger?.warn?.({ err: (err as Error).message }, 'Could not record the settings snapshot'));
+        .saveReport(options.app, snap)
+        .then(() => {
+          state.lastSnapshot = json;
+        })
+        .catch((err) => options.logger?.warn?.({ err: (err as Error).message }, 'Could not record the settings report'));
     }
   }
   return changed;

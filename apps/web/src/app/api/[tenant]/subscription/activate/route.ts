@@ -1,3 +1,5 @@
+import { appUrl as publicAppUrlFor } from "@/lib/app-url";
+import { setting } from "@pratibha/shared/settings-runtime";
 import { NextRequest, NextResponse } from "next/server";
 import { adminPrisma } from "@pratibha/prisma";
 import { Action, ValidationError, writeAuditLog } from "@pratibha/shared";
@@ -41,7 +43,7 @@ export async function POST(
     }
 
     const provider = paymentProvider();
-    if (!provider.canCharge) throw new ValidationError("Payments are not available right now. Write to start@pratibha.tech.");
+    if (!provider.canCharge) throw new ValidationError(`Payments are not available right now. Write to ${setting<string>("brand.support_email")}.`);
 
     const { ctx } = await authorizeTenant(tenant, Action.billingManage);
     if (ctx.tenant.status !== "pending_payment") {
@@ -96,7 +98,7 @@ export async function POST(
     });
 
     const reference = `${ACTIVATION_PREFIX}${subscriptionId}_${Date.now()}`;
-    const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? request.nextUrl.origin;
+    const appUrl = publicAppUrlFor(request.nextUrl.origin);
     const setup = await provider.createMandate({
       tenantId: ctx.tenant.id,
       customerEmail: ctx.user.email,

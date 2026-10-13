@@ -1,5 +1,6 @@
 import { ImapFlow } from 'imapflow';
 import { simpleParser } from 'mailparser';
+import { setting } from '@pratibha/shared/settings-runtime';
 
 import { chooseCvAttachment } from './extractText.js';
 import { imapAuthFor } from './mailAuth.js';
@@ -11,12 +12,6 @@ import { imapAuthFor } from './mailAuth.js';
  * of any kind: the mailbox already exists and already receives the mail; we
  * just read it.
  */
-
-/** Never pull an unbounded number of messages in one tick. */
-const DEFAULT_MAX_PER_POLL = 50;
-
-/** On a first connect there is no watermark, so look back this far instead. */
-const FIRST_RUN_LOOKBACK_DAYS = 7;
 
 const CONNECT_TIMEOUT_MS = 20_000;
 const SOCKET_TIMEOUT_MS = 60_000;
@@ -111,9 +106,14 @@ export async function normalise(source, uid) {
 /**
  * Fetch messages that arrived since the last successful poll.
  *
+ * Never more than `email.max_per_poll` in one tick (unless the caller passes
+ * `maxPerPoll`), and on a first connect, with no watermark, mail from the last
+ * `email.first_lookback_days`. Both are read per poll, so the admin panel
+ * applies without a restart.
+ *
  * @returns {Promise<{messages: Array, uidValidity: bigint|null, highestUid: bigint|null}>}
  */
-export async function fetchNewMessages(connection, { logger = console, maxPerPoll = DEFAULT_MAX_PER_POLL } = {}) {
+export async function fetchNewMessages(connection, { logger = console, maxPerPoll = setting('email.max_per_poll') } = {}) {
   const client = await buildClient(connection, logger);
   const messages = [];
   let highestUid = toBigInt(connection.lastSeenUid);
@@ -143,7 +143,7 @@ export async function fetchNewMessages(connection, { logger = console, maxPerPol
     if (watermark === null) {
       // First run (or a reset): a date window, so connecting a mailbox with
       // 40,000 messages does not enqueue 40,000 candidates.
-      const since = new Date(Date.now() - FIRST_RUN_LOOKBACK_DAYS * 24 * 60 * 60 * 1000);
+      const since = new Date(Date.now() - setting('email.first_lookback_days') * 24 * 60 * 60 * 1000);
       uids = await client.search({ since }, { uid: true });
     } else {
       // `n:*` is an IMAP range, and the server returns the highest UID even
@@ -216,7 +216,6 @@ export async function verifyConnection(connection, logger = console) {
  * which means a dropped IDLE socket degrades to polling rather than to silence.
  */
 const IDLE_BACKOFF_CAP_MS = 6 * 60 * 60 * 1000;
-const ROLL_OFF_ATTEMPTS = 12;
 
 export function watchMailbox(connection, onNewMail, logger = console) {
   let client = null;
@@ -258,10 +257,11 @@ export function watchMailbox(connection, onNewMail, logger = console) {
       // it is a steady login attempt every five minutes, all day, for as long
       // as the mailbox stays broken. The production host's firewall read three
       // of those against one server as a brute-force attempt and banned the IP.
-      // So the cap is hours now, and after ROLL_OFF_ATTEMPTS the watcher stops
-      // rather than retrying something that has failed for half a day.
+      // So the cap is hours now, and after `email.failure_rolloff` attempts (the
+      // same count the poller uses) the watcher stops rather than retrying
+      // something that has failed for half a day.
       attempts += 1;
-      if (attempts >= ROLL_OFF_ATTEMPTS) {
+      if (attempts >= setting('email.failure_rolloff')) {
         logger.warn?.(
           { connectionId: connection.id, address: connection.address, attempts },
           'IMAP IDLE giving up until the mailbox is reconnected'

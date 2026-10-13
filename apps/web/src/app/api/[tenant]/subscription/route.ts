@@ -1,3 +1,4 @@
+import { DATA_CONSEQUENCES } from "@/lib/subscription";
 import { NextRequest } from "next/server";
 import { Action } from "@pratibha/shared";
 import { withTenantAuth } from "@/lib/authz";
@@ -115,6 +116,7 @@ export async function GET(
         // Whether this viewer may act, so the page can explain rather than
         // simply fail. The server checks again on every action regardless.
         canManage: ctx.user.role === "owner",
+        retentionDays: DATA_CONSEQUENCES.deletedAfterDays,
         // The owner's own number, prefilled so they type it once.
         billingPhone: ctx.user.role === "owner" ? overview.subscription.billingPhone : null,
         // The outcome of a checkout they have just come back from.

@@ -1,9 +1,9 @@
 import type { AdminSession, AdminUser, Tenant, TenantStatus } from "@pratibha/prisma";
-import { DEFAULT_OUTREACH_TEMPLATES, DEFAULT_PROTOCOL_INSTRUCTION } from "@pratibha/shared";
+import { defaultOutreachTemplates, defaultProtocolInstruction } from "@pratibha/shared";
 import { db, type Tx } from "@/lib/db";
 import { recordActivity, SIGN_IN_AS_ACTION } from "@/lib/activity";
 import { badRequest, conflict, forbidden, notFound, AdminApiError } from "@/lib/http";
-import { getSetting } from "@/lib/settings";
+import { getSetting, getSettings } from "@/lib/settings";
 import { currentPlan, currentTrial, packLabel } from "@/lib/pricing";
 import { ensureSubscription, recordPayment, METHOD_LABEL } from "@/lib/ledger";
 import { usagePeriod } from "@/lib/workspaces";
@@ -614,6 +614,14 @@ export async function createWorkspace(
 
   const authUserId = await createPortalIdentity(email, input.ownerName);
 
+  // The starting templates the admin panel sets (Messages), as the portal's
+  // own sign-up uses them; empty keeps the built-in wording.
+  const settings = await getSettings();
+  const text = (key: string, fallback: string) => {
+    const v = settings[key];
+    return typeof v === "string" && v.trim() ? v : fallback;
+  };
+
   const tenant = await db.$transaction(async (tx) => {
     const t = await tx.tenant.create({
       data: {
@@ -630,10 +638,10 @@ export async function createWorkspace(
       data: { tenantId: t.id, email, name: input.ownerName.trim(), role: "owner", authProviderId: authUserId },
     });
     await tx.outreachTemplate.createMany({
-      data: DEFAULT_OUTREACH_TEMPLATES.map((tpl) => ({ ...tpl, tenantId: t.id, isDefault: true })),
+      data: defaultOutreachTemplates(text).map((tpl) => ({ ...tpl, tenantId: t.id, isDefault: true })),
     });
     await tx.interviewProtocol.create({
-      data: { tenantId: t.id, jobId: null, instructionText: DEFAULT_PROTOCOL_INSTRUCTION, version: 1 },
+      data: { tenantId: t.id, jobId: null, instructionText: defaultProtocolInstruction(text), version: 1 },
     });
     await tx.usageMeter.create({ data: { tenantId: t.id, period: usagePeriod() } });
     await ensureSubscription(tx, t);

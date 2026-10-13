@@ -1,3 +1,4 @@
+import { appUrl as publicAppUrlFor } from "@/lib/app-url";
 import { adminPrisma } from "@pratibha/prisma";
 import { writeAuditLog } from "@pratibha/shared";
 import { cashfreeConfig, cashfreeRequest, chargePaymentId, ledgerMethod, rupees } from "@/lib/cashfree";
@@ -45,7 +46,7 @@ export async function startCheckout(args: {
   if (!config) throw new Error("Cashfree is not configured");
 
   const orderId = chargePaymentId(args.invoice.id);
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "https://pratibha.tech";
+  const appUrl = publicAppUrlFor("https://pratibha.tech");
   const order = await cashfreeRequest<CashfreeOrder>("POST", "/orders", {
     order_id: orderId,
     order_amount: rupees(args.invoice.totalPaise),

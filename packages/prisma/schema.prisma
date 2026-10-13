@@ -125,6 +125,18 @@ model PlatformSetting {
   @@map("platform_settings")
 }
 
+/// What each running app (portal, worker) last reported using for every
+/// platform setting, so the admin panel can show values that come from a
+/// server's .env. Separate from platform_settings on purpose: the portal's
+/// role may write its own report here but stays read-only on the settings.
+model AppRuntimeReport {
+  app        String   @id
+  values     Json
+  reportedAt DateTime @default(now()) @updatedAt @map("reported_at")
+
+  @@map("app_runtime_reports")
+}
+
 model PlatformUser {
   id             String   @id @default(cuid())
   email          String   @unique

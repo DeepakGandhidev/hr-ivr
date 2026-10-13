@@ -1,18 +1,20 @@
-import { Anthropic } from '@anthropic-ai/sdk';
 import { v4 as uuidv4 } from 'uuid';
+import { setting, settingText } from '@pratibha/shared/settings-runtime';
 import { STATES, TERMINAL } from './states.js';
 import { samplingFor, thinkingFor } from './sampling.js';
 import { splitSentences, takeSentences } from '../utils/speech.js';
 import { cvList } from './cv.js';
 import { assembleInterviewPrompt, interviewOptionsFrom } from '@pratibha/shared';
+import { liveAnthropicClient } from './anthropicClient.js';
 
-// Turns kept per call. A screening runs six to ten questions, and a candidate
-// may refer back to something they said early on, so the window has to hold the
-// whole conversation rather than a sliding tail of it.
-const MAX_HISTORY = 40;
-
-// Tools the model may chain within one caller turn before we stop and escalate.
-const MAX_TOOL_CHAIN = 4;
+// Turns kept per call (calls.max_history_turns, 40 by default). A screening
+// runs six to ten questions, and a candidate may refer back to something they
+// said early on, so the window has to hold the whole conversation rather than a
+// sliding tail of it.
+//
+// How many tools the model may chain within one caller turn before we stop and
+// escalate is calls.max_tool_chain (4 by default). Both are read per turn, not
+// held in constants, so a change in the admin panel needs no restart.
 
 // A spoken goodbye, in the languages Pratibha screens in.
 //
@@ -21,27 +23,60 @@ const MAX_TOOL_CHAIN = 4;
 // open with nothing to hang up the phone. Matching the farewell is a backstop
 // for the tool, not a replacement: end_call remains the intended path, and this
 // only fires in CANDIDATE_QA, where the only thing left to do is stop.
-const CLOSING_REMARK = /(have a (good|great|nice) (day|evening|one)|thank you for your time|thanks for your time|that(’s|'s| is) all (for now|from my side)|that(’s|'s| is) everything from my side|good ?bye|take care|dhanyavaad|dhanyawad|shukriya|alvida)/i;
+//
+// The phrases are calls.closing_phrases, editable in the admin panel.
+
+const REGEX_SPECIAL = /[.*+?^${}()|[\]\\]/g;
+
+/**
+ * A matcher for a list of goodbye phrases, as an admin types them: any case,
+ * any run of spaces, and "that's" also matching "that’s" or "that is", since
+ * the model writes all three.
+ */
+export function closingMatcher(phrases) {
+  const parts = (phrases ?? [])
+    .map(p => String(p).trim())
+    .filter(Boolean)
+    .map(p => p
+      .split(/\s+/)
+      .map(word => word
+        .replace(REGEX_SPECIAL, '\\$&')
+        .replace(/['’](s\b)?/g, (_, contraction) => (contraction ? "(?:['’]s|\\s+is)" : "['’]")))
+      .join('\\s+'));
+  return parts.length ? new RegExp(`(${parts.join('|')})`, 'i') : null;
+}
+
+/** Whether `reply` is a spoken goodbye, by the phrases in force right now. */
+export function isClosingRemark(reply) {
+  return closingMatcher(setting('calls.closing_phrases'))?.test(reply) ?? false;
+}
 
 /** Per-job interview settings, with the defaults used when none are set. */
 function interviewSettings(session) {
   return interviewOptionsFrom(session.interviewProtocol);
 }
 
-/** The name she gives on calls: the Identity setting, else Pratibha. */
+/** The name she gives on calls: the job's Identity setting, else the platform's. */
 export function agentNameFor(session) {
   const name = session?.interviewProtocol?.agentName;
-  return typeof name === 'string' && name.trim() ? name.trim() : 'Pratibha';
+  return typeof name === 'string' && name.trim() ? name.trim() : settingText('scripts.agent_name', 'Pratibha').trim();
 }
 
 
 // 8.1 - fixed, spoken before the model has any control over the call, so 3.2
 // cannot be talked out of. Never generated. Personalised when the caller is
 // already recognised; this generic form is the fallback for unknown callers.
+// The wording is scripts.disclosure; this constant is the built-in text, used
+// whenever that is empty, so the disclosure can never be blanked out.
 export const DISCLOSURE =
   "Hello, thanks for calling. My name is Pratibha, and I'm an AI hiring assistant — not a human. " +
   "I'm here to run first-round conversations with shortlisted candidates. " +
   "This call may be recorded for review.";
+
+/** The generic disclosure as configured now (scripts.disclosure). */
+export function disclosureText() {
+  return settingText('scripts.disclosure', DISCLOSURE);
+}
 
 /**
  * Identity is confirmed when the caller has passed the email check, or when
@@ -78,7 +113,7 @@ export function makeDisclosure(session, { personalise = true } = {}) {
       `This call may be recorded for review.`;
   }
 
-  return DISCLOSURE;
+  return disclosureText();
 }
 
 /**
@@ -103,15 +138,20 @@ export class ScreeningAgent {
     this.config = config;
     this.logger = logger;
     this.tools = toolExecutor;
-    this.anthropic = new Anthropic({
-      apiKey: config.anthropic.apiKey,
-      // Unbounded by default (10 minutes, 2 retries). On a phone call that is
-      // indistinguishable from a hang: the turn lock stays held, every further
-      // utterance queues behind it, and the line just goes dead.
-      timeout: config.anthropic.timeoutMs ?? 12_000,
-      maxRetries: config.anthropic.maxRetries ?? 1,
-      ...(config.anthropic.baseUrl ? { baseURL: config.anthropic.baseUrl } : {})
-    });
+    // Bounded: unbounded by default (10 minutes, 2 retries). On a phone call
+    // that is indistinguishable from a hang: the turn lock stays held, every
+    // further utterance queues behind it, and the line just goes dead.
+    this.liveClient = liveAnthropicClient(config, { bounded: true });
+    this.clientOverride = null;
+  }
+
+  /** Rebuilt when the key, endpoint or timeout changes; tests may replace it. */
+  get anthropic() {
+    return this.clientOverride ?? this.liveClient();
+  }
+
+  set anthropic(client) {
+    this.clientOverride = client;
   }
 
   /**
@@ -172,7 +212,7 @@ Education: ${cvList(cv.education).join('; ') || 'not extracted'}`);
       languageHint,
       jdSummary: verified ? (session.latestApprovedJd?.bodyMd ?? null) : null,
       criteriaList: verified && session.criteria?.length
-        ? session.criteria.map(c => `- [id ${c.id}] ${c.criterion} (weight ${c.weight}/5). ${c.evaluation_guidance ?? ''}`).join('\n')
+        ? session.criteria.map(c => `- [id ${c.id}] ${c.criterion} (weight ${c.weight}/${setting('screening.must_have_weight')}). ${c.evaluation_guidance ?? ''}`).join('\n')
         : '',
       gaps: verified ? (session.screeningGaps ?? []) : [],
       jobLocation: session.job?.location ?? null,
@@ -253,8 +293,8 @@ TOOLS AVAILABLE TO YOU RIGHT NOW: ${this.tools.definitionsFor(session.state).map
 
     const stream = this.anthropic.messages.stream({
       model: this.config.anthropic.model,
-      max_tokens: 600,
-      ...samplingFor(this.config.anthropic.model, 0.3),
+      max_tokens: setting('ai.call_max_tokens'),
+      ...samplingFor(this.config.anthropic.model, setting('ai.call_temperature')),
       ...thinkingFor(this.config.anthropic.model),
       system: this.buildSystemPrompt(session),
       messages: this.buildMessages(session),
@@ -318,26 +358,27 @@ TOOLS AVAILABLE TO YOU RIGHT NOW: ${this.tools.definitionsFor(session.state).map
     }
 
     const toolUse = response.content.find(c => c.type === 'tool_use') ?? null;
+    const maxToolChain = setting('calls.max_tool_chain');
 
     if (toolUse) {
       const ran = await this.executeTool(session, toolUse);
       if (!ran) return;
 
       if (session.ended) {
-        if (!spoke && depth + 1 < MAX_TOOL_CHAIN) {
+        if (!spoke && depth + 1 < maxToolChain) {
           await this.runTurn(session, speak, { depth: depth + 1, spokenSoFar: spoke || spokenSoFar, signal });
         }
         return;
       }
 
-      if (depth + 1 < MAX_TOOL_CHAIN) {
+      if (depth + 1 < maxToolChain) {
         await this.runTurn(session, speak, { depth: depth + 1, spokenSoFar: spoke || spokenSoFar, signal });
         return;
       }
 
-      session.transcript?.record('model.error', { source: 'tool_chain', depth, limit: MAX_TOOL_CHAIN });
+      session.transcript?.record('model.error', { source: 'tool_chain', depth, limit: maxToolChain });
       this.logger.warn({ sessionId: session.id, depth }, 'Tool chain limit reached');
-      await speak("I'm sorry, something has gone wrong on my end. I'll flag this for the team and they'll be in touch by email.");
+      await speak(settingText('scripts.something_wrong', "I'm sorry, something has gone wrong on my end. I'll flag this for the team and they'll be in touch by email."));
       await this.forceEscalate(session, 'other', 'tool chain limit reached');
       return;
     }
@@ -349,7 +390,7 @@ TOOLS AVAILABLE TO YOU RIGHT NOW: ${this.tools.definitionsFor(session.state).map
     // after finish_screening: the questions are already done, so the worst case
     // is ending a beat early rather than cutting the screening short.
     if (!toolUse && spoke && session.state === STATES.CANDIDATE_QA &&
-        response.stop_reason === 'end_turn' && CLOSING_REMARK.test(reply)) {
+        response.stop_reason === 'end_turn' && isClosingRemark(reply)) {
       session.transcript?.record('interview.auto_close', {
         reason: 'farewell_without_end_call',
         questionsAsked: session.questionsAsked,
@@ -367,7 +408,7 @@ TOOLS AVAILABLE TO YOU RIGHT NOW: ${this.tools.definitionsFor(session.state).map
     if (!spoke && !spokenSoFar && !session.ended && !signal?.aborted) {
       session.transcript?.record('model.silent', { state, stopReason: response.stop_reason });
       this.logger.warn({ sessionId: session.id, state }, 'Model returned nothing to say');
-      await speak("Sorry, I didn't quite catch that. Could you say it again?");
+      await speak(settingText('scripts.did_not_catch', "Sorry, I didn't quite catch that. Could you say it again?"));
     }
   }
 
@@ -423,7 +464,7 @@ TOOLS AVAILABLE TO YOU RIGHT NOW: ${this.tools.definitionsFor(session.state).map
   }
 
   buildMessages(session) {
-    const window = session.history.slice(-MAX_HISTORY);
+    const window = session.history.slice(-setting('calls.max_history_turns'));
 
     const toolUseIds = new Set(
       window.flatMap(m => (Array.isArray(m.content) ? m.content : []))

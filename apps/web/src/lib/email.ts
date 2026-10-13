@@ -1,4 +1,5 @@
 import { Resend } from "resend";
+import { setting, settingText } from "@pratibha/shared/settings-runtime";
 import { sendViaMailbox } from "@/lib/smtp";
 import type { EmailConnection } from "@pratibha/prisma";
 
@@ -59,13 +60,16 @@ export function outreachFromAddress(tenantSlug: string, tenantName: string): str
   // This override lets a deployment send from a working sender (Resend's
   // onboarding@resend.dev, or any verified domain) while its own domain is
   // still pending, instead of having no outbound mail at all.
-  const override = process.env.RESEND_FROM_EMAIL;
+  // All three are read per send, so a change in the admin panel (Messages,
+  // Senders) applies to the next email.
+  const via = settingText("messages.sender_name", "Pratibha");
+  const override = settingText("messages.from_override", "");
   if (override) {
-    return override.includes("<") ? override : `${tenantName} via Pratibha <${override}>`;
+    return override.includes("<") ? override : `${tenantName} via ${via} <${override}>`;
   }
 
-  const domain = process.env.RESEND_FROM_DOMAIN ?? "mail.pratibha.tech";
-  return `${tenantName} via Pratibha <${tenantSlug}@${domain}>`;
+  const domain = settingText("messages.from_domain", "mail.pratibha.tech");
+  return `${tenantName} via ${via} <${tenantSlug}@${domain}>`;
 }
 
 /**
@@ -95,7 +99,10 @@ export interface SendEmailResult {
 
 export async function sendEmail(payload: SendEmailPayload): Promise<SendEmailResult> {
   const apiKey = process.env.RESEND_API_KEY;
-  const fromAddress = payload.from ?? process.env.RESEND_FROM_EMAIL ?? "Pratibha <noreply@mail.pratibha.tech>";
+  const fromAddress =
+    payload.from ??
+    (settingText("messages.from_override", "") ||
+      `${settingText("brand.product_name", "Pratibha")} <noreply@mail.pratibha.tech>`);
 
   if (!apiKey) {
     console.log("[email log-only] Would send email:", JSON.stringify({ ...payload, from: fromAddress }));
@@ -165,12 +172,13 @@ export async function sendAsTenant(
     savedToSent?: boolean;
   }
 > {
-  // EMAIL_TRANSPORT forces a route when the default order is wrong for a
-  // deployment. It exists because a mailbox can accept mail and then silently
-  // fail to deliver it: a shared host that answers "250 OK" to every recipient,
-  // including domains that cannot exist, has told us nothing, and there is no
-  // signal in-band to detect that. Setting "resend" skips the mailbox entirely.
-  const forced = process.env.EMAIL_TRANSPORT;
+  // messages.transport (EMAIL_TRANSPORT) forces a route when the default
+  // order is wrong for a deployment. It exists because a mailbox can accept
+  // mail and then silently fail to deliver it: a shared host that answers
+  // "250 OK" to every recipient, including domains that cannot exist, has told
+  // us nothing, and there is no signal in-band to detect that. Setting
+  // "resend" skips the mailbox entirely.
+  const forced = setting<string>("messages.transport");
   const mailboxUsable = Boolean(connection && connection.provider === "imap" && connection.imapSecret);
 
   if (forced !== "resend" && mailboxUsable) {

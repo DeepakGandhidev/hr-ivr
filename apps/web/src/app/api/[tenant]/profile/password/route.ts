@@ -5,14 +5,18 @@ import { handleApi } from "@/lib/api-errors";
 import { createClient } from "@/lib/supabase/server";
 import { passwordMatches } from "@/lib/reauth";
 import { sendEmail } from "@/lib/email";
+import { setting, settingText } from "@pratibha/shared/settings-runtime";
 import { z } from "zod";
 
 export const runtime = "nodejs";
 
-const passwordSchema = z.object({
-  currentPassword: z.string().min(1, "Enter your current password"),
-  newPassword: z.string().min(10, "Use at least 10 characters"),
-});
+/** Built per request: the minimum length is set in the admin panel (Security). */
+function passwordSchema(minLength: number) {
+  return z.object({
+    currentPassword: z.string().min(1, "Enter your current password"),
+    newPassword: z.string().min(minLength, `Use at least ${minLength} characters`),
+  });
+}
 
 /**
  * Change your own password.
@@ -34,7 +38,9 @@ export async function POST(
 ) {
   const { tenant } = params;
   return handleApi(async () => {
-    const parsed = passwordSchema.safeParse(await request.json().catch(() => null));
+    const parsed = passwordSchema(setting<number>("security.password_min_length")).safeParse(
+      await request.json().catch(() => null)
+    );
     if (!parsed.success) {
       throw new ValidationError("Invalid password change", parsed.error.flatten());
     }
@@ -94,12 +100,13 @@ export async function POST(
 
     // After the change, never before: a failed notification must not stop a
     // password change that has already happened.
+    const product = settingText("brand.product_name", "Pratibha");
     await sendEmail({
       to: ctx.user.email,
-      subject: "Your Pratibha password was changed",
+      subject: `Your ${product} password was changed`,
       body:
         `Hello${ctx.user.name ? ` ${ctx.user.name}` : ""},\n\n` +
-        `The password on your Pratibha account (${ctx.user.email}) was just changed, ` +
+        `The password on your ${product} account (${ctx.user.email}) was just changed, ` +
         `and every other signed-in device was signed out.\n\n` +
         `If this was you, there is nothing to do.\n\n` +
         `If it was not, your account is at risk: reset your password immediately ` +

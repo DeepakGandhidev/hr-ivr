@@ -11,5 +11,7 @@ export async function register() {
     startScreeningQueue();
     const { startRenewals } = await import("./renewal-timer");
     startRenewals();
+    const { startSaarthiKeepAlive } = await import("./saarthi-keepalive");
+    startSaarthiKeepAlive();
   }
 }

@@ -7,6 +7,8 @@ import { ActivateWorkspace } from "@/components/ActivateWorkspace";
 import { gstRatePercent } from "@pratibha/shared";
 import { copyFor, PORTAL_COPY_PREFIXES } from "@/lib/copy";
 import { CopyProvider } from "@/lib/copy-client";
+import SaarthiChat from "@/components/SaarthiChat";
+import { saarthiConfig } from "@/lib/saarthi";
 import "@/app/jobs-module.css";
 
 interface TenantLayoutProps {
@@ -38,11 +40,24 @@ export default async function TenantLayout({ children, params }: TenantLayoutPro
     );
   }
 
+  // Saarthi inside the portal: signed in (it knows the member) when the SDK
+  // secret is set, otherwise an ordinary anonymous chat.
+  const saarthi = saarthiConfig();
+  const saarthiChat =
+    saarthi.portalOn && member?.tenant.slug === tenant ? (
+      <SaarthiChat
+        siteKey={saarthi.siteKey}
+        widgetUrl={saarthi.widgetUrl}
+        tokenUrl={saarthi.canSign ? `/api/${tenant}/saarthi-token` : undefined}
+      />
+    ) : null;
+
   // Signed up but not yet paid: the activation screen, and nothing else.
   if (member?.tenant.slug === tenant && member.tenant.status === "pending_payment") {
     return (
       <CopyProvider copy={copyFor(PORTAL_COPY_PREFIXES)}>
         <ActivateWorkspace tenant={tenant} name={member.tenant.name} isOwner={member.role === "owner"} gstRatePercent={gstRatePercent()} />
+        {saarthiChat}
       </CopyProvider>
     );
   }
@@ -54,6 +69,7 @@ export default async function TenantLayout({ children, params }: TenantLayoutPro
         <TenantNav tenant={tenant} />
         <main className="content">{children}</main>
       </div>
+      {saarthiChat}
     </CopyProvider>
   );
 }

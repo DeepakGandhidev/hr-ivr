@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import { settingText } from "@pratibha/shared/settings-runtime";
 import "./globals.css";
 import { THEME_SCRIPT } from "@/lib/theme";
+import SaarthiChat from "@/components/SaarthiChat";
+import { saarthiConfig } from "@/lib/saarthi";
 
 /**
  * From the admin panel (Brand, Product). Read per render on dynamic pages; a
@@ -22,6 +24,7 @@ export default function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const saarthi = saarthiConfig();
   return (
     // suppressHydrationWarning: the script above sets data-theme on <html>
     // before hydration, so the server markup and the live DOM differ by that
@@ -40,7 +43,11 @@ export default function RootLayout({
           rel="stylesheet"
         />
       </head>
-      <body>{children}</body>
+      <body>
+        {children}
+        {/* Anonymous Saarthi chat on public pages; workspace pages run their own, signed in. */}
+        {saarthi.publicOn && <SaarthiChat siteKey={saarthi.siteKey} widgetUrl={saarthi.widgetUrl} publicOnly />}
+      </body>
     </html>
   );
 }

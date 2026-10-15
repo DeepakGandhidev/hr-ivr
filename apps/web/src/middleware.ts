@@ -13,6 +13,10 @@ const PUBLIC_PATHS = [
   "/j/",
   "/careers/",
   "/webhook/",
+  // Saarthi chat: the loader the marketing site includes, and the page the
+  // mobile app opens. Neither may redirect to a login.
+  "/saarthi.js",
+  "/app-chat.html",
   "/_next/",
   "/favicon.ico",
 ];

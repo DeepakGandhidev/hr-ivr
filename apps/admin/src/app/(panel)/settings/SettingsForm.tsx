@@ -57,6 +57,7 @@ export function SettingsEditor({
   refusal,
   ownerRefusal,
   reportedAt,
+  adminEmail,
 }: {
   items: SettingItem[];
   groups: { id: SettingGroupId; label: string; blurb: string }[];
@@ -65,6 +66,8 @@ export function SettingsEditor({
   refusal: string;
   ownerRefusal: string;
   reportedAt: { web: string | null; worker: string | null };
+  /** Where the "Send a test email" button sends to. */
+  adminEmail?: string;
 }) {
   const router = useRouter();
   const toast = useToast();
@@ -74,6 +77,21 @@ export function SettingsEditor({
   const [resets, setResets] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [testing, setTesting] = useState(false);
+  const [testResult, setTestResult] = useState<{ ok: boolean; text: string } | null>(null);
+
+  async function sendTest() {
+    setTesting(true);
+    setTestResult(null);
+    try {
+      const res = await api<{ message: string }>("/api/settings/test-email", {});
+      setTestResult({ ok: true, text: res.message });
+    } catch (err) {
+      setTestResult({ ok: false, text: (err as Error).message });
+    } finally {
+      setTesting(false);
+    }
+  }
 
   // Deep links: /settings#billing opens that group.
   useEffect(() => {
@@ -201,6 +219,18 @@ export function SettingsEditor({
         <div style={{ display: "flex", flexDirection: "column", gap: 14, paddingBottom: 80 }}>
           {!query && (
             <div className="hint" style={{ fontSize: 13 }}>{groups.find((g) => g.id === group)?.blurb}</div>
+          )}
+          {!query && group === "messages" && canEdit && (
+            <div className="card card-pad" style={{ gap: 8 }}>
+              <div className="card-row">
+                <div className="grow">
+                  <div className="card-title">Test the sender</div>
+                  <div className="hint">Sends a real email to {adminEmail ?? "you"} the way Pratibha sends right now. Save your changes first.</div>
+                </div>
+                <button className="btn md" onClick={sendTest} disabled={testing || pending > 0}>{testing ? "Sending…" : "Send a test email"}</button>
+              </div>
+              {testResult && <div className={`notice ${testResult.ok ? "notice-ok" : "notice-error"}`}>{testResult.text}</div>}
+            </div>
           )}
           {query && <div className="hint">{visible.length} {visible.length === 1 ? "setting matches" : "settings match"} “{query}”.</div>}
           {sections.map((s) => (

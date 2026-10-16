@@ -29,6 +29,10 @@
     "./settings-runtime": {
       "import": "./dist/settingsRuntime.js",
       "types": "./dist/settingsRuntime.d.ts"
+    },
+    "./platform-mail": {
+      "import": "./dist/platformMail.js",
+      "types": "./dist/platformMail.d.ts"
     }
   },
   "scripts": {
@@ -36,10 +40,12 @@
     "test": "echo 'shared tests: none yet'"
   },
   "dependencies": {
-    "zod": "^3.23.8"
+    "zod": "^3.23.8",
+    "nodemailer": "^9.1.1"
   },
   "devDependencies": {
     "@types/node": "^22.5.0",
-    "typescript": "^5.5.4"
+    "typescript": "^5.5.4",
+    "@types/nodemailer": "^6.4.16"
   }
 }

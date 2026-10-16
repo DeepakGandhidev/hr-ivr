@@ -1,3 +1,4 @@
+import { displayNameOf, platformMailRoute, sendPlatformMail } from "@pratibha/shared/platform-mail";
 import { Resend } from "resend";
 import { setting, settingText } from "@pratibha/shared/settings-runtime";
 import { sendViaMailbox } from "@/lib/smtp";
@@ -97,10 +98,31 @@ export interface SendEmailResult {
   error?: string;
   /** True when no API key is configured and the email was only logged. */
   logOnly?: boolean;
+  /** Which way it went: Pratibha's own mailbox (SMTP), Resend, or the log. */
+  route?: "smtp" | "resend" | "log";
+  /** The SMTP server's reply, when it went through Pratibha's mailbox. */
+  smtpResponse?: string;
 }
 
 export async function sendEmail(payload: SendEmailPayload): Promise<SendEmailResult> {
   const apiKey = process.env.RESEND_API_KEY;
+
+  // Pratibha's own mailbox (admin panel: Emails and notifications) when it is
+  // set up; the From address is always that mailbox, with the caller's display
+  // name ("Acme via Pratibha") kept.
+  if (platformMailRoute(Boolean(apiKey)) === "smtp") {
+    const result = await sendPlatformMail({
+      to: payload.to,
+      subject: payload.subject,
+      text: payload.body,
+      ...(payload.logoUrl ? { html: renderBrandedEmail(payload.body, payload.logoUrl, displayNameOf(payload.from) ?? "") } : {}),
+      ...(payload.replyTo ? { replyTo: payload.replyTo } : {}),
+      fromName: displayNameOf(payload.from),
+    });
+    if (!result.ok) console.error("[email] Platform mailbox rejected the send:", result.error);
+    return { ok: result.ok, providerMessageId: result.messageId, error: result.error, route: "smtp", smtpResponse: result.response };
+  }
+
   const fromAddress =
     payload.from ??
     (settingText("messages.from_override", "") ||
@@ -108,7 +130,7 @@ export async function sendEmail(payload: SendEmailPayload): Promise<SendEmailRes
 
   if (!apiKey) {
     console.log("[email log-only] Would send email:", JSON.stringify({ ...payload, from: fromAddress }));
-    return { ok: true, logOnly: true };
+    return { ok: true, logOnly: true, route: "log" };
   }
 
   try {
@@ -135,7 +157,7 @@ export async function sendEmail(payload: SendEmailPayload): Promise<SendEmailRes
       return { ok: false, error: error.message };
     }
 
-    return { ok: true, providerMessageId: data?.id };
+    return { ok: true, providerMessageId: data?.id, route: "resend" };
   } catch (err) {
     // A throw here is a network or SDK fault, not a rejected email. Without this
     // the whole send-invites request 500s and the candidates already mailed in
@@ -152,8 +174,9 @@ export async function sendEmail(payload: SendEmailPayload): Promise<SendEmailRes
  * Order matters and is not arbitrary:
  *   1. the mailbox they connected — proven credentials, their real address, and
  *      replies land in the inbox they already read;
- *   2. Resend — for tenants on OAuth or a forward alias, where we hold no
- *      password to send with;
+ *   2. Pratibha's own mailbox (info@…), or Resend when that is not set up —
+ *      for tenants on OAuth or a forward alias, where we hold no password to
+ *      send with;
  *   3. log-only, when neither is configured.
  *
  * Falling back on a mailbox failure is deliberate but narrow: if their SMTP is
@@ -167,7 +190,7 @@ export async function sendAsTenant(
   payload: SendEmailPayload
 ): Promise<
   SendEmailResult & {
-    via: "mailbox" | "resend" | "log";
+    via: "mailbox" | "platform" | "resend" | "log";
     /** The SMTP server's reply, when the tenant's own mailbox was used. */
     smtpResponse?: string;
     /** Whether a copy was filed in their Sent folder. */
@@ -205,7 +228,7 @@ export async function sendAsTenant(
     const fallback = await sendEmail(payload);
     return {
       ...fallback,
-      via: fallback.logOnly ? "log" : "resend",
+      via: viaOf(fallback),
       // Keep the mailbox reason when the fallback also fails, because that is
       // the one the recruiter can actually fix.
       ...(fallback.ok ? {} : { error: `mailbox: ${result.error}; provider: ${fallback.error}` }),
@@ -213,5 +236,9 @@ export async function sendAsTenant(
   }
 
   const result = await sendEmail(payload);
-  return { ...result, via: result.logOnly ? "log" : "resend" };
+  return { ...result, via: viaOf(result), ...(result.smtpResponse ? { smtpResponse: result.smtpResponse } : {}) };
+}
+
+function viaOf(result: SendEmailResult): "platform" | "resend" | "log" {
+  return result.route === "smtp" ? "platform" : result.logOnly ? "log" : "resend";
 }

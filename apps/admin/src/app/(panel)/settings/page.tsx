@@ -36,6 +36,7 @@ export default async function SettingsPage() {
       refusal={refusalReason(admin.role, "settings.edit")}
       ownerRefusal={refusalReason(admin.role, "settings.owner")}
       reportedAt={{ web: runtime.web?.at ?? null, worker: runtime.worker?.at ?? null }}
+      adminEmail={admin.email}
     />
   );
 }

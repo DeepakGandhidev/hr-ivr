@@ -33,6 +33,14 @@
     "./platform-mail": {
       "import": "./dist/platformMail.js",
       "types": "./dist/platformMail.d.ts"
+    },
+    "./mailer": {
+      "import": "./dist/mailer.js",
+      "types": "./dist/mailer.d.ts"
+    },
+    "./email-kinds": {
+      "import": "./dist/emailKinds.js",
+      "types": "./dist/emailKinds.d.ts"
     }
   },
   "scripts": {

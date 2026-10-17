@@ -108,7 +108,7 @@ export async function notifyCandidateShortlisted(
       const result = await sendAsTenant(
         connection,
         { slug: input.tenantSlug, name: input.tenantName },
-        { to: recipient.email, subject, body }
+        { kind: "shortlist_ready", tenantId: input.tenantId, to: recipient.email, subject, body }
       );
       if (result.ok) notified += 1;
       else firstError ??= result.error;

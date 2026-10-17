@@ -19,6 +19,7 @@
 
 import { COPY_SETTINGS } from './registry/copy.js';
 import { AI_STEP_SETTINGS } from './registry/aiSteps.js';
+import { EMAIL_SWITCH_SETTINGS } from './registry/emails.js';
 
 export type SettingType =
   | 'int'
@@ -240,17 +241,13 @@ const CORE_SETTINGS: SettingDef[] = [
   { key: 'refund.first_payment_max_usage_percent', group: 'billing', section: 'Refunds', label: 'Refundable if usage is under', type: 'int', default: 20, min: 0, max: 100, unit: '%', applies: 'live', apps: A, ownerOnly: true },
 
   // ---------------------------------------------------------------- messages
-  { key: 'messages.provider', group: 'messages', section: 'Platform mailbox (SMTP)', label: 'Send Pratibha email through', type: 'select', default: 'auto', options: [{ value: 'auto', label: 'Automatic: the mailbox below when set up, else Resend' }, { value: 'smtp', label: 'The mailbox below (SMTP)' }, { value: 'resend', label: 'Resend' }], applies: 'live', apps: ['web', 'admin'], ownerOnly: true, help: 'Sign-up, password, billing, team and admin emails, and candidate emails for workspaces without their own connected mailbox.' },
-  { key: 'messages.smtp_host', group: 'messages', section: 'Platform mailbox (SMTP)', label: 'SMTP server', type: 'text', default: 'smtp.hostinger.com', env: 'PLATFORM_SMTP_HOST', applies: 'live', apps: ['web', 'admin'], maxLength: 200, ownerOnly: true },
-  { key: 'messages.smtp_port', group: 'messages', section: 'Platform mailbox (SMTP)', label: 'SMTP port', type: 'int', default: 465, min: 1, max: 65535, env: 'PLATFORM_SMTP_PORT', applies: 'live', apps: ['web', 'admin'], ownerOnly: true, help: '465 = SSL (Hostinger). 587 = STARTTLS.' },
-  { key: 'messages.smtp_user', group: 'messages', section: 'Platform mailbox (SMTP)', label: 'Mailbox (sends as)', type: 'text', default: '', env: 'PLATFORM_SMTP_USER', applies: 'live', apps: ['web', 'admin'], maxLength: 200, ownerOnly: true, help: 'The full address, e.g. info@pratibha.tech. Every email is sent from it.' },
-  { key: 'integrations.smtp_password', group: 'integrations', section: 'Email', label: 'Platform mailbox password', type: 'secret', default: null, env: 'PLATFORM_SMTP_PASSWORD', applies: 'live', apps: ['web', 'admin'], help: 'The password of the mailbox under Emails and notifications → Platform mailbox (SMTP).' },
-  { key: 'messages.smtp_from_name', group: 'messages', section: 'Platform mailbox (SMTP)', label: 'Sender name', type: 'text', default: '', applies: 'live', apps: ['web', 'admin'], maxLength: 80, help: 'Shown as the sender of system emails. Empty uses the product name. Workspace emails show "<Company> via <product>".' },
-  { key: 'messages.sender_name', group: 'messages', section: 'Senders', label: 'Product name in sender', type: 'text', default: 'Pratibha', applies: 'live', apps: W, maxLength: 40, help: 'Mail goes out as "<Company> via <this>".' },
-  { key: 'messages.from_domain', group: 'messages', section: 'Senders', label: 'Sending domain', type: 'text', default: 'mail.pratibha.tech', env: 'RESEND_FROM_DOMAIN', applies: 'live', apps: ['web', 'admin'], maxLength: 120, help: 'Must be verified in Resend.' },
-  { key: 'messages.from_override', group: 'messages', section: 'Senders', label: 'Send everything from (override)', type: 'text', default: '', env: 'RESEND_FROM_EMAIL', applies: 'live', apps: W, maxLength: 200, help: 'Leave empty to use per-workspace addresses on the sending domain.' },
-  { key: 'messages.admin_from', group: 'messages', section: 'Senders', label: 'Admin panel emails come from', type: 'text', default: '', env: 'ADMIN_EMAIL_FROM', applies: 'live', apps: A, maxLength: 200, help: 'Invites and sign-in codes for admins. Empty uses the sending domain.' },
-  { key: 'messages.transport', group: 'messages', section: 'Senders', label: 'Candidate email goes through', type: 'select', default: 'auto', options: [{ value: 'auto', label: "The workspace's own mailbox when connected" }, { value: 'resend', label: 'Always Resend' }], env: 'EMAIL_TRANSPORT', applies: 'live', apps: W },
+  { key: 'messages.smtp_host', group: 'messages', section: 'Platform mailbox (SMTP)', label: 'SMTP server', type: 'text', default: 'smtp.hostinger.com', env: 'PLATFORM_SMTP_HOST', applies: 'live', apps: ['web', 'worker', 'admin'], maxLength: 200, ownerOnly: true },
+  { key: 'messages.smtp_port', group: 'messages', section: 'Platform mailbox (SMTP)', label: 'SMTP port', type: 'int', default: 465, min: 1, max: 65535, env: 'PLATFORM_SMTP_PORT', applies: 'live', apps: ['web', 'worker', 'admin'], ownerOnly: true, help: '465 = SSL (Hostinger). 587 = STARTTLS.' },
+  { key: 'messages.smtp_user', group: 'messages', section: 'Platform mailbox (SMTP)', label: 'Mailbox (sends as)', type: 'text', default: '', env: 'PLATFORM_SMTP_USER', applies: 'live', apps: ['web', 'worker', 'admin'], maxLength: 200, ownerOnly: true, help: 'The full address, e.g. info@pratibha.tech. Every email is sent from it.' },
+  { key: 'integrations.smtp_password', group: 'messages', section: 'Platform mailbox (SMTP)', label: 'Mailbox password', type: 'secret', default: null, env: 'PLATFORM_SMTP_PASSWORD', applies: 'live', apps: ['web', 'worker', 'admin'], help: 'Easiest from the Email page, which checks it with the mail server before saving.' },
+  { key: 'messages.smtp_from_name', group: 'messages', section: 'Platform mailbox (SMTP)', label: 'Sender name', type: 'text', default: '', applies: 'live', apps: ['web', 'worker', 'admin'], maxLength: 80, help: 'Shown as the sender of system emails. Empty uses the product name. Workspace emails show "<Company> via <product>".' },
+  { key: 'messages.sender_name', group: 'messages', section: 'Senders', label: 'Product name in sender', type: 'text', default: 'Pratibha', applies: 'live', apps: W, maxLength: 40, help: 'Candidate emails show "<Company> via <this>" as the sender.' },
+  { key: 'messages.transport', group: 'messages', section: 'Senders', label: 'Candidate email goes through', type: 'select', default: 'auto', options: [{ value: 'auto', label: "The workspace's own mailbox when connected, else Pratibha's" }, { value: 'platform', label: "Always Pratibha's mailbox" }], applies: 'live', apps: W },
   { key: 'messages.invite_subject', group: 'messages', section: 'Default templates for new workspaces', label: 'Interview invite: subject', type: 'text', default: '', applies: 'live', apps: ['web', 'admin'], maxLength: 200, help: 'Empty keeps the built-in template.' },
   { key: 'messages.invite_body', group: 'messages', section: 'Default templates for new workspaces', label: 'Interview invite: body', type: 'textarea', default: '', applies: 'live', apps: ['web', 'admin'], maxLength: 5000 },
   { key: 'messages.rejection_subject', group: 'messages', section: 'Default templates for new workspaces', label: 'Rejection: subject', type: 'text', default: '', applies: 'live', apps: ['web', 'admin'], maxLength: 200 },
@@ -302,7 +299,6 @@ const CORE_SETTINGS: SettingDef[] = [
   { key: 'integrations.sarvam_api_key', group: 'integrations', section: 'Voice', label: 'Sarvam API key', type: 'secret', default: null, env: 'SARVAM_API_KEY', applies: 'next_call', apps: K },
   { key: 'integrations.elevenlabs_api_key', group: 'integrations', section: 'Voice', label: 'ElevenLabs API key', type: 'secret', default: null, env: 'ELEVENLABS_API_KEY', applies: 'next_call', apps: K },
   { key: 'integrations.plivo_auth_token', group: 'integrations', section: 'Phone line', label: 'Plivo auth token', type: 'secret', default: null, env: 'PLIVO_AUTH_TOKEN', applies: 'next_call', apps: K },
-  { key: 'integrations.resend_api_key', group: 'integrations', section: 'Email', label: 'Resend API key', type: 'secret', default: null, env: 'RESEND_API_KEY', applies: 'live', apps: W },
   { key: 'integrations.cashfree_env', group: 'integrations', section: 'Payments', label: 'Cashfree environment', type: 'select', default: 'sandbox', options: [{ value: 'sandbox', label: 'Sandbox (test)' }, { value: 'production', label: 'Production (real money)' }], env: 'CASHFREE_ENV', applies: 'live', apps: W, ownerOnly: true },
   { key: 'integrations.cashfree_client_id', group: 'integrations', section: 'Payments', label: 'Cashfree client id', type: 'text', default: '', env: 'CASHFREE_CLIENT_ID', applies: 'live', apps: W, maxLength: 200, ownerOnly: true },
   { key: 'integrations.cashfree_client_secret', group: 'integrations', section: 'Payments', label: 'Cashfree client secret', type: 'secret', default: null, env: 'CASHFREE_CLIENT_SECRET', applies: 'live', apps: W },
@@ -325,7 +321,7 @@ const CORE_SETTINGS: SettingDef[] = [
   { key: 'admin.delete_hold_days', group: 'admin', section: 'Workspaces', label: 'Hold a deleted workspace for', type: 'int', default: 30, min: 1, max: 365, unit: 'days', applies: 'live', apps: A, ownerOnly: true },
 ];
 
-export const SETTINGS: SettingDef[] = [...CORE_SETTINGS, ...COPY_SETTINGS, ...AI_STEP_SETTINGS];
+export const SETTINGS: SettingDef[] = [...CORE_SETTINGS, ...EMAIL_SWITCH_SETTINGS, ...COPY_SETTINGS, ...AI_STEP_SETTINGS];
 
 export const SETTINGS_BY_KEY: Record<string, SettingDef> = Object.fromEntries(SETTINGS.map((d) => [d.key, d]));
 

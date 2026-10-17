@@ -1,3 +1,4 @@
+import { displayNameOf } from "@pratibha/shared/platform-mail";
 import { describe, it, expect, afterEach } from "vitest";
 import { __resetSettingsRuntime, settingText, startSettings } from "@pratibha/shared/settings-runtime";
 import { defaultOutreachTemplates, defaultProtocolInstruction, DEFAULT_OUTREACH_TEMPLATES, DEFAULT_PROTOCOL_INSTRUCTION } from "@pratibha/shared";
@@ -26,24 +27,14 @@ afterEach(() => {
 });
 
 describe("sender", () => {
-  it("is unchanged when nothing is saved", async () => {
-    delete process.env.RESEND_FROM_DOMAIN;
-    delete process.env.RESEND_FROM_EMAIL;
+  it("is the company via the product when nothing is saved", async () => {
     await panel({});
-    expect(outreachFromAddress("acme", "Acme Corp")).toBe("Acme Corp via Pratibha <acme@mail.pratibha.tech>");
+    expect(displayNameOf(outreachFromAddress("acme", "Acme Corp"))).toBe("Acme Corp via Pratibha");
   });
 
-  it("follows the panel's product name and domain over the server's", async () => {
-    process.env.RESEND_FROM_DOMAIN = "mail.env.test";
-    delete process.env.RESEND_FROM_EMAIL;
-    await panel({ "messages.sender_name": "Hirebot", "messages.from_domain": "mail.panel.test" });
-    expect(outreachFromAddress("acme", "Acme Corp")).toBe("Acme Corp via Hirebot <acme@mail.panel.test>");
-  });
-
-  it("takes the panel's override", async () => {
-    delete process.env.RESEND_FROM_EMAIL;
-    await panel({ "messages.from_override": "onboarding@resend.dev" });
-    expect(outreachFromAddress("acme", "Acme Corp")).toBe("Acme Corp via Pratibha <onboarding@resend.dev>");
+  it("follows the panel's sender name", async () => {
+    await panel({ "messages.sender_name": "Hirebot" });
+    expect(displayNameOf(outreachFromAddress("acme", "Acme Corp"))).toBe("Acme Corp via Hirebot");
   });
 });
 

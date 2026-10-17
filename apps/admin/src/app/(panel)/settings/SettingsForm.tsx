@@ -84,7 +84,7 @@ export function SettingsEditor({
     setTesting(true);
     setTestResult(null);
     try {
-      const res = await api<{ message: string }>("/api/settings/test-email", {});
+      const res = await api<{ message: string }>("/api/email/test", {});
       setTestResult({ ok: true, text: res.message });
     } catch (err) {
       setTestResult({ ok: false, text: (err as Error).message });

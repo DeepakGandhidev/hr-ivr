@@ -80,6 +80,8 @@ export async function POST(
     // Outside any transaction: SMTP round trips run well past the 5s
     // interactive-transaction timeout.
     const result = await sendAsTenant(connection, ctx.tenant, {
+      kind: "candidate_direct",
+      tenantId: ctx.tenant.id,
       to: candidate.email,
       subject,
       body,
@@ -122,7 +124,7 @@ export async function POST(
       via: result.via,
       savedToSent: result.savedToSent ?? false,
       /** Tells the recruiter it was only logged, not actually delivered. */
-      logOnly: result.via === "log",
+      skipped: result.skipped ?? false,
     });
   });
 }

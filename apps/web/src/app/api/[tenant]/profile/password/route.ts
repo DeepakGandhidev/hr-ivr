@@ -102,7 +102,7 @@ export async function POST(
     // After the change, never before: a failed notification must not stop a
     // password change that has already happened.
     const email = passwordChangedEmail({ name: ctx.user.name, email: ctx.user.email });
-    await sendEmail({ to: ctx.user.email, subject: email.subject, body: email.body }).catch(() => {
+    await sendEmail({ kind: "account_password_changed", tenantId: ctx.tenant.id, to: ctx.user.email, subject: email.subject, body: email.body }).catch(() => {
       // Logged by sendEmail. The change stands either way.
     });
 

@@ -32,18 +32,6 @@ export function platformSmtp(): PlatformSmtp | null {
   return host && user && pass ? { host, port, user, pass } : null;
 }
 
-/**
- * Which way Pratibha's email goes right now. `hasResend` is the caller's,
- * because the portal and the admin panel find their Resend key differently.
- */
-export function platformMailRoute(hasResend: boolean): 'smtp' | 'resend' | 'log' {
-  const choice = setting<string>('messages.provider');
-  const smtp = platformSmtp() !== null;
-  if (choice === 'smtp') return smtp ? 'smtp' : 'log';
-  if (choice === 'resend') return hasResend ? 'resend' : 'log';
-  return smtp ? 'smtp' : hasResend ? 'resend' : 'log';
-}
-
 /** The display name for system email: the configured sender name, else the product. */
 export function platformSenderName(): string {
   return settingText('messages.smtp_from_name', settingText('brand.product_name', 'Pratibha'));
@@ -122,6 +110,32 @@ export async function sendPlatformMail(mail: PlatformMail): Promise<PlatformMail
     return { ok: true, messageId: info.messageId, response: info.response };
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : 'SMTP send failed' };
+  }
+}
+
+/**
+ * Sign in to a mailbox that is not saved yet, without sending anything, so
+ * the admin panel only ever stores a login that works.
+ */
+export async function checkMailboxLogin(smtp: PlatformSmtp): Promise<PlatformMailResult> {
+  const transport = nodemailer.createTransport({
+    host: smtp.host,
+    port: smtp.port,
+    secure: smtp.port === 465,
+    requireTLS: smtp.port !== 465,
+    auth: { user: smtp.user, pass: smtp.pass },
+    connectionTimeout: 15_000,
+    greetingTimeout: 15_000,
+    socketTimeout: 20_000,
+  });
+  transport.on('error', () => {});
+  try {
+    await transport.verify();
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : 'SMTP sign-in failed' };
+  } finally {
+    transport.close();
   }
 }
 

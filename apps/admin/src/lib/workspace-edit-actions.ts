@@ -224,6 +224,8 @@ export async function changeMemberRole(admin: AdminUser, tenantId: string, userI
   const { tenant, member, owner } = result;
   if (owner) {
     await sendMail({
+      kind: "member_change_notice",
+      tenantId: tenant.id,
       to: owner.email,
       subject: `${member.email} is now ${MEMBER_ROLE_LABEL[role]} in ${tenant.name}`,
       text: `Hi ${owner.name ?? ""},\n\nFor your records: the Pratibha team changed ${member.email} from ${MEMBER_ROLE_LABEL[member.role]} to ${MEMBER_ROLE_LABEL[role]} in ${tenant.name}.\n\nReason given: ${reason}\n\nIf this is unexpected, reply to this email or write to start@pratibha.tech.\n\nPratibha`,
@@ -258,6 +260,8 @@ export async function transferOwnership(admin: AdminUser, tenantId: string, user
   const { tenant, target, demote } = result;
   for (const person of [target, ...demote]) {
     await sendMail({
+      kind: "member_change_notice",
+      tenantId: tenant.id,
       to: person.email,
       subject: `${target.email} is now the owner of ${tenant.name}`,
       text: `Hi ${person.name ?? ""},\n\nThe Pratibha team has made ${target.email} the owner of ${tenant.name}.${person.id === target.id ? " You now manage the team and billing." : " You stay in the workspace as an Admin."}\n\nReason given: ${reason}\n\nIf this is unexpected, reply to this email or write to start@pratibha.tech.\n\nPratibha`,
@@ -307,6 +311,8 @@ export async function sendInvite(admin: AdminUser, tenantId: string, userId: str
   const token = await oneTimeToken("recovery", member.email);
   const link = confirmUrl(token, "recovery", "/reset-password");
   const mail = await sendMail({
+    kind: "member_invite",
+    tenantId: tenant.id,
     to: member.email,
     subject: `You have been added to ${tenant.name} on Pratibha`,
     text: `Hi ${member.name ?? ""},\n\nYou have been added to ${tenant.name} on Pratibha as ${MEMBER_ROLE_LABEL[member.role]}.\n\nChoose your password here to sign in (the link works once, for an hour):\n\n${link}\n\nPratibha`,

@@ -125,6 +125,29 @@ model PlatformSetting {
   @@map("platform_settings")
 }
 
+/// Every email Pratibha sends from its own mailbox: what, to whom, and how it
+/// went. `dedupeKey` makes a send idempotent (a quota warning goes once per
+/// period, a weekly summary once per week). Shown in the admin panel's Email
+/// page. Not tenant-scoped by RLS: written by the portal, the worker and the
+/// admin panel through their own roles, read only by the admin panel.
+model EmailLog {
+  id          String    @id @default(cuid())
+  kind        String
+  tenantId    String?   @map("tenant_id")
+  to          String
+  subject     String
+  status      String    @default("sending") // sending | sent | failed | skipped
+  error       String?
+  response    String?
+  dedupeKey   String?   @unique @map("dedupe_key")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  sentAt      DateTime? @map("sent_at")
+
+  @@index([createdAt])
+  @@index([kind, createdAt])
+  @@map("email_log")
+}
+
 /// What each running app (portal, worker) last reported using for every
 /// platform setting, so the admin panel can show values that come from a
 /// server's .env. Separate from platform_settings on purpose: the portal's

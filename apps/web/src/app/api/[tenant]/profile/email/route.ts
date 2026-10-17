@@ -77,7 +77,7 @@ export async function POST(
     // The OLD address is told, because that is the one a thief would be trying
     // to move away from. The new address gets GoTrue's confirmation link.
     const email = emailChangeRequestedEmail({ name: ctx.user.name, oldEmail: ctx.user.email, newEmail: nextEmail });
-    await sendEmail({ to: ctx.user.email, subject: email.subject, body: email.body }).catch(() => {});
+    await sendEmail({ kind: "account_email_change_notice", tenantId: ctx.tenant.id, to: ctx.user.email, subject: email.subject, body: email.body }).catch(() => {});
 
     return NextResponse.json({
       ok: true,

@@ -526,12 +526,16 @@ export async function sendMemberReset(admin: AdminUser, tenantId: string, userId
   const token = await oneTimeToken("recovery", member.email);
   const link = confirmUrl(token, "recovery", "/reset-password");
   const toMember = await sendMail({
+    kind: "member_password_reset",
+    tenantId: tenant.id,
     to: member.email,
     subject: "Reset your Pratibha password",
     text: `Hi ${member.name ?? ""},\n\nThe Pratibha team has sent you a link to choose a new password for ${tenant.name}:\n\n${link}\n\nIt works once, for an hour. If you did not ask for this, you can ignore it; your password stays as it is.\n\nPratibha`,
   });
   if (owner) {
     await sendMail({
+      kind: "member_change_notice",
+      tenantId: tenant.id,
       to: owner.email,
       subject: `A password reset was sent to ${member.email}`,
       text: `Hi ${owner.name ?? ""},\n\nFor your records: the Pratibha team sent a password reset link to ${member.email} in ${tenant.name}.\n\nReason given: ${reason}\n\nIf this is unexpected, reply to this email or write to start@pratibha.tech.\n\nPratibha`,
@@ -571,6 +575,8 @@ export async function removeMember(admin: AdminUser, tenantId: string, userId: s
   }
   if (owner) {
     await sendMail({
+      kind: "member_change_notice",
+      tenantId: tenant.id,
       to: owner.email,
       subject: `${member.email} was removed from ${tenant.name}`,
       text: `Hi ${owner.name ?? ""},\n\nFor your records: the Pratibha team removed ${member.email} (${member.role}) from ${tenant.name}. They can no longer sign in. Jobs, notes and approvals they made are kept.\n\nReason given: ${reason}\n\nIf this is unexpected, reply to this email or write to start@pratibha.tech.\n\nPratibha`,
@@ -661,6 +667,8 @@ export async function createWorkspace(
   const token = await oneTimeToken("recovery", email);
   const link = confirmUrl(token, "recovery", "/reset-password");
   const mail = await sendMail({
+    kind: "workspace_ready",
+    tenantId: tenant.id,
     to: email,
     subject: `Your Pratibha workspace ${tenant.name} is ready`,
     text: `Hi ${input.ownerName},\n\nThe Pratibha team has set up ${tenant.name} for you at ${portalUrl(`/${slug}`)}.\n\nChoose your password here to sign in (the link works once, for an hour):\n\n${link}\n\nPratibha`,

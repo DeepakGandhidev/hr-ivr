@@ -118,9 +118,11 @@ export async function POST(
         const subject = renderTemplate(template.subject, vars);
         const body = renderTemplate(template.bodyMd, vars);
 
-        // Prefers the tenant's own mailbox; `fromAddress` is only used if we
-        // fall back to the shared provider.
+        // Prefers the tenant's own mailbox; `fromAddress` (its display name)
+        // is used when it goes from Pratibha's mailbox instead.
         const result = await sendAsTenant(connection, ctx.tenant, {
+          kind: "candidate_invite",
+          tenantId: ctx.tenant.id,
           to: candidate.email,
           subject,
           body,

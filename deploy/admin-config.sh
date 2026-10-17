@@ -94,6 +94,21 @@ rsync -az --no-owner --no-group \
   --exclude 'Pratibha Jobs page redesign*' --exclude 'new*.md' \
   ./ "$HOST_SSH:$APP_DIR/"
 
+# rsync without --delete (so server-only files survive) leaves behind source
+# files the repo has deleted, and Next.js still compiles them. Remove the
+# ones this release deleted; a stale route importing removed code fails the
+# whole build.
+ssh "$HOST_SSH" bash -s -- "$APP_DIR" <<'REMOTE'
+set -euo pipefail
+cd "$1"
+for stale in \
+  apps/admin/src/app/api/settings/test-email \
+  apps/web/src/app/webhook/email-forward \
+  apps/admin/.next/types/app/api/settings/test-email; do
+  if [ -e "$stale" ]; then rm -rf "$stale" && echo "Removed stale $stale"; fi
+done
+REMOTE
+
 say "3/6  Install, generate, build (the running apps keep serving until this passes)"
 build_all
 

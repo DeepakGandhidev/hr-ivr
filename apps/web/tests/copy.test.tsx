@@ -106,13 +106,29 @@ const uses: Use[] = files.flatMap((file) => {
   return out;
 });
 
+/** The worker's source, for the texts only the worker reads. */
+const workerSource = (() => {
+  const root = path.resolve(__dirname, "../../worker/src");
+  const out: string[] = [];
+  const walk = (dir: string) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) walk(full);
+      else if (entry.name.endsWith(".js")) out.push(fs.readFileSync(full, "utf8"));
+    }
+  };
+  walk(root);
+  return out.join("\n");
+})();
+
 describe("copy registry", () => {
   it("has a non-empty default, a web reader and a copy. key for every entry", () => {
     expect(COPY.length).toBeGreaterThan(200);
     for (const def of COPY) {
       expect(def.key.startsWith("copy."), def.key).toBe(true);
       expect(String(def.default).trim(), def.key).not.toBe("");
-      expect(def.apps).toContain("web");
+      // Portal text, or worker text (the emails the call line sends).
+      expect(def.apps.includes("web") || def.apps.includes("worker"), def.key).toBe(true);
       expect(["text", "textarea"]).toContain(def.type);
       expect(String(def.default).length).toBeLessThanOrEqual(def.maxLength!);
       expect(def.section, def.key).toBeTruthy();
@@ -144,6 +160,11 @@ describe("copy keys in the code", () => {
     for (const key of Array.from(used)) expect(SETTINGS_BY_KEY[key]?.group, key).toBe("copy");
     for (const def of COPY) {
       if (def.key.startsWith("copy.status.")) continue; // read through candidateStatusLabel
+      // Worker text is read by the worker, not the portal.
+      if (!def.apps.includes("web")) {
+        expect(workerSource.includes(`'${def.key}'`), `${def.key} is never read by the worker`).toBe(true);
+        continue;
+      }
       expect(used.has(def.key), `${def.key} is never read`).toBe(true);
     }
   });

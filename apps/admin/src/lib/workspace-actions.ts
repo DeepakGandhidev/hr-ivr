@@ -12,6 +12,9 @@ import { verifyTotp } from "@/lib/auth/totp";
 import { openTotp } from "@/lib/auth/secrets";
 import { confirmUrl, createPortalIdentity, oneTimeToken, portalUrl } from "@/lib/gotrue";
 import { sendMail } from "@/lib/email";
+import { longDate } from "@/lib/format";
+import { SETTINGS_BY_KEY } from "@pratibha/shared/settings-registry";
+import { settingText } from "@pratibha/shared/settings-runtime";
 import { assertRemovable } from "@/lib/workspace-edit";
 
 /**
@@ -145,7 +148,7 @@ export async function addPack(
  * price is today's.
  */
 export async function changePlan(admin: AdminUser, tenantId: string, planKey: string, reason: string) {
-  return db.$transaction(async (tx) => {
+  const changed = await db.$transaction(async (tx) => {
     const tenant = await loadTenant(tx, tenantId);
     assertOpen(tenant);
     const target = await currentPlan(planKey, tx);
@@ -190,7 +193,62 @@ export async function changePlan(admin: AdminUser, tenantId: string, planKey: st
       },
       tx
     );
-    return { message: `${tenant.name} is now on ${target.name}. It applies on their next screen load.` };
+    return { tenant, from, to: target.name, at: new Date() };
+  });
+
+  // After the commit; a mail that fails does not undo the change.
+  await sendPlanChanged(changed).catch((err) => console.error("[mail] plan_changed failed", err));
+  return { message: `${changed.tenant.name} is now on ${changed.to}. It applies on their next screen load.` };
+}
+
+/** Copy from the admin panel (Text and emails), same keys and defaults as the portal reads. */
+function copy(key: string, vars: Record<string, string> = {}): string {
+  const text = settingText(key, String(SETTINGS_BY_KEY[key]?.default ?? ""));
+  return text.replace(/\{(\w+)\}/g, (match, name: string) => vars[name] ?? match);
+}
+
+/**
+ * The plan_changed billing email, as the portal sends it: to the workspace's
+ * billing contact unless they switched it off, else the owner.
+ */
+async function sendPlanChanged(change: { tenant: Tenant; from: string; to: string; at: Date }) {
+  const { tenant } = change;
+  const sub = await db.subscription.findUnique({
+    where: { tenantId: tenant.id },
+    select: { billingContactEmail: true, billingContactPrefs: true },
+  });
+  const prefs = (sub?.billingContactPrefs ?? {}) as Record<string, unknown>;
+  const owner = await db.user.findFirst({
+    where: { tenantId: tenant.id, role: "owner", removedAt: null },
+    orderBy: { createdAt: "asc" },
+    select: { email: true },
+  });
+  const to = sub?.billingContactEmail && prefs.plan_changed !== false ? sub.billingContactEmail : owner?.email;
+  if (!to) return;
+
+  const product = settingText("brand.product_name", "Pratibha");
+  await sendMail({
+    kind: "plan_changed",
+    tenantId: tenant.id,
+    // Once per change, even if the action is submitted twice.
+    dedupeKey: `plan_changed:${tenant.id}:${change.to}:${new Date().toISOString().slice(0, 16)}`,
+    to,
+    subject: copy("copy.email.plan_changed.subject", { product, new_plan: change.to }),
+    text: [
+      copy("copy.email.billing.greeting"),
+      "",
+      copy("copy.email.plan_changed.body", {
+        company: tenant.name,
+        old_plan: change.from,
+        new_plan: change.to,
+        effective_date: longDate(change.at),
+      }),
+      "",
+      copy("copy.email.plan_changed.action"),
+      portalUrl(`/${tenant.slug}/settings/subscription`),
+      "",
+      copy("copy.email.billing.signoff", { product }),
+    ].join("\n"),
   });
 }
 

@@ -25,6 +25,9 @@ export default function SignupForm({ passwordMinLength }: { passwordMinLength: n
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  // Set once the workspace exists but its owner still has to confirm the address.
+  const [confirmation, setConfirmation] = useState<"sent" | "failed" | null>(null);
+  const [resend, setResend] = useState<"idle" | "busy" | "done">("idle");
 
   // The slug follows the company name until someone edits it themselves —
   // asking a new user to invent a URL slug from nothing is a needless step.
@@ -63,6 +66,13 @@ export default function SignupForm({ passwordMinLength }: { passwordMinLength: n
         return;
       }
 
+      // The address still has to be confirmed: the emailed link signs them in
+      // and lands on the workspace, so there is nowhere to send them yet.
+      if (data.confirmation === "sent" || data.confirmation === "failed") {
+        setConfirmation(data.confirmation);
+        return;
+      }
+
       // Land on the overview, which carries the setup checklist for a brand-new
       // workspace, rather than dropping the user straight into a settings form.
       const tenantSlug = data.tenant?.slug ?? effectiveSlug;
@@ -70,6 +80,50 @@ export default function SignupForm({ passwordMinLength }: { passwordMinLength: n
     } finally {
       setLoading(false);
     }
+  }
+
+  async function resendLink() {
+    setResend("busy");
+    try {
+      await fetch("/api/auth/resend-confirmation", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: ownerEmail }),
+      });
+    } finally {
+      setResend("done");
+    }
+  }
+
+  if (confirmation) {
+    return (
+      <main className="auth-wrap">
+        <ThemeToggle floating />
+        <div className="auth-card">
+          <div style={{ display: "flex", alignItems: "center", gap: 9, marginBottom: 22 }}>
+            <span className="brand-mark">P</span>
+            <strong style={{ fontSize: 15 }}>Pratibha</strong>
+          </div>
+
+          <h1 style={{ fontSize: 21 }}>{t("copy.auth.signup.check_title")}</h1>
+          <div className="stack" style={{ marginTop: 14 }}>
+            {confirmation === "sent" ? (
+              <div className="notice notice-success">{t("copy.auth.signup.check_body", { email: ownerEmail })}</div>
+            ) : (
+              <div className="notice notice-error">{t("copy.auth.signup.check_failed", { email: ownerEmail })}</div>
+            )}
+            {resend === "done" && <div className="notice notice-info">{t("copy.auth.signup.resent")}</div>}
+            <button type="button" onClick={resendLink} disabled={resend === "busy"} style={{ width: "100%" }}>
+              {resend === "busy" ? t("copy.auth.signup.resending") : t("copy.auth.signup.resend")}
+            </button>
+          </div>
+
+          <p className="muted" style={{ marginTop: 20, textAlign: "center", fontSize: 13 }}>
+            {t("copy.auth.signup.have_account")} <Link href="/login">{t("copy.auth.signup.login_link")}</Link>
+          </p>
+        </div>
+      </main>
+    );
   }
 
   return (

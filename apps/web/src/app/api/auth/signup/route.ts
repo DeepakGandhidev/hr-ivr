@@ -13,6 +13,8 @@ import { currentPlan, currentTrial, trialAllowance } from "@/lib/pricing";
 import { handleApi } from "@/lib/api-errors";
 import { paymentProvider } from "@/lib/payments";
 import { cashfreeConfig } from "@/lib/cashfree";
+import { createConfirmedUser, generateLink, GoTrueError, isEmailTaken, mailerAutoconfirm } from "@/lib/gotrue-admin";
+import { sendSignupConfirmation } from "@/lib/auth-emails";
 
 export async function POST(request: NextRequest) {
   return handleApi(async () => {
@@ -42,26 +44,34 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const supabase = createClient();
-    const { data, error } = await supabase.auth.signUp({
-      email: ownerEmail,
-      password,
-      options: {
-        data: { name: ownerName ?? "" },
-      },
-    });
-
-    if (error) {
-      if (error.message.toLowerCase().includes("already registered")) {
+    // The auth user is made through GoTrue's admin API, which sends nothing:
+    // the confirmation goes out from Pratibha's own mailbox below. Where GoTrue
+    // confirms sign-ups by itself (local development), the account is created
+    // confirmed and signed straight in, as supabase.auth.signUp used to.
+    const autoconfirm = await mailerAutoconfirm();
+    const metadata = { name: ownerName ?? "" };
+    let authUserId: string | null;
+    let confirmToken: string | null = null;
+    try {
+      if (autoconfirm) {
+        authUserId = await createConfirmedUser(ownerEmail, password, metadata);
+      } else {
+        const link = await generateLink({ type: "signup", email: ownerEmail, password, data: metadata });
+        authUserId = link.userId;
+        confirmToken = link.hashedToken;
+      }
+    } catch (err) {
+      if (isEmailTaken(err)) {
         return NextResponse.json(
           { error: "DUPLICATE_EMAIL", message: "Email is already registered" },
           { status: 409 }
         );
       }
-      throw new Error(error.message);
+      // GoTrue's own rules on the address or password (e.g. a weak password).
+      if (err instanceof GoTrueError && err.status < 500) throw new ValidationError(err.message);
+      throw err;
     }
 
-    const authUserId = data.user?.id;
     if (!authUserId) {
       throw new Error("Supabase did not return a user after signup");
     }
@@ -128,7 +138,28 @@ export async function POST(request: NextRequest) {
         return { tenant, user };
       });
 
-      return NextResponse.json(result, { status: 201 });
+      // "not_needed": signed in already. Otherwise the link signs them in and
+      // lands on the workspace. A failed send still leaves a working account:
+      // the form says so and offers to send it again.
+      let confirmation: "sent" | "failed" | "not_needed" = "not_needed";
+      if (confirmToken) {
+        const sent = await sendSignupConfirmation({
+          to: ownerEmail,
+          name: ownerName,
+          workspace: result.tenant.name,
+          tenantId: result.tenant.id,
+          tenantSlug: result.tenant.slug,
+          token: confirmToken,
+          origin: request.nextUrl.origin,
+        }).catch((err: unknown) => ({ ok: false, error: err instanceof Error ? err.message : String(err) }));
+        confirmation = sent.ok ? "sent" : "failed";
+        if (!sent.ok) console.error(`[signup] confirmation to ${ownerEmail} not sent:`, sent.error);
+      } else {
+        const { error } = await createClient().auth.signInWithPassword({ email: ownerEmail, password });
+        if (error) console.error("[signup] could not sign the new owner in:", error.message);
+      }
+
+      return NextResponse.json({ ...result, confirmation }, { status: 201 });
     } catch (err) {
       // TODO: clean up orphaned Supabase auth user on rollback (requires service role key).
       throw err;

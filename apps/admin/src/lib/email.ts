@@ -16,12 +16,15 @@ export interface Mail {
   subject: string;
   text: string;
   tenantId?: string | null;
+  /** Send at most once per key. */
+  dedupeKey?: string;
 }
 
 export async function sendMail(mail: Mail): Promise<{ sent: boolean; error?: string }> {
   const result = await deliverEmail(db as unknown as MailerDb, {
     kind: mail.kind,
     tenantId: mail.tenantId ?? null,
+    ...(mail.dedupeKey ? { dedupeKey: mail.dedupeKey } : {}),
     to: mail.to,
     subject: mail.subject,
     text: mail.text,

@@ -4,7 +4,7 @@ import { useEffect } from "react";
 import { usePathname } from "next/navigation";
 
 /** Pages a visitor reaches without signing in; everything else is a workspace page. */
-const PUBLIC_PATHS = [/^\/$/, /^\/login\b/, /^\/signup\b/, /^\/verify-email\b/, /^\/reset-password\b/, /^\/j\//, /^\/careers\//];
+const PUBLIC_PATHS = [/^\/$/, /^\/login\b/, /^\/signup\b/, /^\/verify-email\b/, /^\/reset-password\b/, /^\/forgot-password\b/, /^\/j\//, /^\/careers\//];
 
 type SaarthiApi = {
   version?: string;

@@ -7,8 +7,9 @@ import { CANDIDATE_STATUSES, CANDIDATE_STATUS_LABELS } from '../candidateStatus.
  * shipped with, so an empty panel changes nothing.
  *
  * Keys are read by the portal through lib/copy.ts (server) and the copy
- * channel (client). `{name}` placeholders are filled by the code; the ones
- * each key receives are listed in COPY_VARS and in its help text.
+ * channel (client); the worker's team emails through its notify/text.js.
+ * `{name}` placeholders are filled by the code; the ones each key receives
+ * are listed in COPY_VARS and in its help text.
  *
  * `**bold**` is understood only where the help says so (notices that had
  * bold runs in their original wording).
@@ -57,6 +58,11 @@ function section(name: string, prefix: string, where: string, items: CopyItem[])
   });
 }
 
+/** Sections the worker sends (and reads) rather than the portal. */
+function forWorker(defs: SettingDef[]): SettingDef[] {
+  return defs.map((def) => ({ ...def, apps: ['worker'] }));
+}
+
 const BOLD = 'Wrap words in **double stars** to show them in bold.';
 
 // ------------------------------------------------------------------ emails
@@ -81,6 +87,49 @@ const EMAILS: SettingDef[] = [
       vars: ['old_email', 'new_email'],
       note: 'The greeting is added above it.',
     },
+    {
+      k: 'approve',
+      label: 'Approval link',
+      text: 'To approve the change from this address as well, open this link:\n\n{link}',
+      vars: ['link'],
+      note: 'Added below the body only when the auth service asks both addresses to confirm a change (secure email change).',
+    },
+  ]),
+  ...section('Email: confirm your new email address', 'copy.email.email_change_confirm', 'Sent to the new address when someone changes the email on their account. The change happens when the link is opened.', [
+    { k: 'subject', label: 'Subject', text: 'Confirm your new email address for {product}', vars: ['product'] },
+    {
+      k: 'body',
+      label: 'Body',
+      text:
+        'You asked to move your {product} account from {old_email} to this address, {new_email}. To confirm it, open this link:\n\n{link}\n\n' +
+        'Until you do, you keep signing in with {old_email}. If you did not ask for this, ignore this email.',
+      vars: ['product', 'old_email', 'new_email', 'link'],
+      note: 'The greeting is added above it.',
+    },
+  ]),
+  ...section('Email: confirm your email (sign-up)', 'copy.email.signup_confirm', 'Sent when someone creates a workspace, and again when they ask for a new link.', [
+    { k: 'subject', label: 'Subject', text: 'Confirm your email for {product}', vars: ['product'] },
+    {
+      k: 'body',
+      label: 'Body',
+      text:
+        'Thanks for creating the {workspace} workspace on {product}. To confirm this is your email address and open your workspace, follow this link:\n\n{link}\n\n' +
+        'The link works once. If you did not sign up, ignore this email and no account will be activated.',
+      vars: ['product', 'workspace', 'link'],
+      note: 'The greeting is added above it.',
+    },
+  ]),
+  ...section('Email: reset your password', 'copy.email.password_reset', 'Sent when someone uses "Forgot password?" on the log-in screen.', [
+    { k: 'subject', label: 'Subject', text: 'Reset your {product} password', vars: ['product'] },
+    {
+      k: 'body',
+      label: 'Body',
+      text:
+        'Someone asked to reset the password for {email} on {product}. To choose a new one, open this link:\n\n{link}\n\n' +
+        'The link works once and expires soon. If you did not ask for this, ignore this email: your password stays as it is.',
+      vars: ['product', 'email', 'link'],
+      note: 'The greeting is added above it.',
+    },
   ]),
   ...section('Email: password changed', 'copy.email.password_changed', 'Sent after someone changes their password from My profile.', [
     { k: 'subject', label: 'Subject', text: 'Your {product} password was changed', vars: ['product'] },
@@ -94,6 +143,95 @@ const EMAILS: SettingDef[] = [
       vars: ['product', 'email'],
       note: 'The greeting is added above it.',
     },
+  ]),
+  ...forWorker(section('Email: interview report ready (to the hiring team)', 'copy.email.report_ready', 'The email owners and admins get when a phone interview finishes and its report is written.', [
+    { k: 'subject', label: 'Subject', text: 'Interview report ready: {candidate} for {job}', vars: ['candidate', 'job'] },
+    { k: 'intro', label: 'Opening line', text: '{candidate} has finished their phone interview for {job}, and the report is written.', vars: ['candidate', 'job'] },
+    { k: 'score', label: 'Score line', text: 'Overall: {score} out of 10. Recommendation: {recommendation}.', vars: ['score', 'recommendation'], note: 'Left out when the report has no overall score.' },
+    { k: 'action', label: 'What to do', text: 'Read the report and the full conversation:', note: 'The link to the candidate follows on the next line.' },
+    { k: 'signoff', label: 'Sign-off', text: '— {product}, for {company}', vars: ['product', 'company'] },
+  ])),
+  ...forWorker(section('Email: interview minutes running low (to the hiring team)', 'copy.email.quota', 'The email owners and admins get when interview minutes pass the warning level (Billing), and again when they run out. Each is sent once a month.', [
+    { k: 'warning_subject', label: 'Subject: running low', text: '{company} has used {percent}% of its interview minutes', vars: ['company', 'percent'] },
+    { k: 'warning_intro', label: 'Opening line: running low', text: '{company} has used {used} of its {limit} interview minutes this month. {remaining} are left.', vars: ['company', 'used', 'limit', 'remaining'] },
+    { k: 'exhausted_subject', label: 'Subject: run out', text: '{company} has used all its interview minutes', vars: ['company'] },
+    { k: 'exhausted_intro', label: 'Opening line: run out', text: '{company} has used {used} interview minutes this month, its full allowance of {limit}.', vars: ['company', 'used', 'limit'] },
+    { k: 'action', label: 'What to do', text: 'Add minutes or change your plan on the Subscription page:', note: 'The link to the Subscription page follows on the next line.' },
+    { k: 'signoff', label: 'Sign-off', text: '— {product}', vars: ['product'] },
+  ])),
+  ...section('Email: weekly summary (to the hiring team)', 'copy.email.weekly_summary', 'The Monday morning digest owners and admins get about the week just gone (Monday to Sunday).', [
+    { k: 'subject', label: 'Subject', text: 'Your week on {product}: {week}', vars: ['product', 'week'] },
+    { k: 'intro', label: 'Opening line', text: 'Here is how hiring went at {company} last week ({week}).', vars: ['company', 'week'] },
+    {
+      k: 'stats',
+      label: 'The figures',
+      text:
+        'New applications: {applications}\n' +
+        'Screened: {screened}\n' +
+        'Shortlisted: {shortlisted}\n' +
+        'Interviews completed: {interviews}\n' +
+        'Interview minutes used this month: {minutes_used} of {minutes_allowance}\n' +
+        'Open jobs: {open_jobs}',
+      vars: ['applications', 'screened', 'shortlisted', 'interviews', 'minutes_used', 'minutes_allowance', 'open_jobs'],
+      note: '{minutes_allowance} reads "unlimited" on a plan without a cap.',
+    },
+    { k: 'action', label: 'Link line', text: 'See everything on your dashboard:', note: 'The link to the dashboard follows on the next line.' },
+    { k: 'signoff', label: 'Sign-off', text: '— {product}, for {company}', vars: ['product', 'company'] },
+  ]),
+  ...section('Email: billing greeting and sign-off', 'copy.email.billing', 'First and last lines of the billing emails (new invoice, payment failed, plan changed), sent to the billing contact, else the workspace owner.', [
+    { k: 'greeting', label: 'Greeting', text: 'Hello,' },
+    { k: 'signoff', label: 'Sign-off', text: '— The {product} team', vars: ['product'] },
+  ]),
+  ...section('Email: new invoice', 'copy.email.invoice_issued', 'Sent when a payment is received and its tax invoice raised.', [
+    { k: 'subject', label: 'Subject', text: 'Invoice {number} from {product}', vars: ['number', 'product'] },
+    {
+      k: 'body',
+      label: 'Body',
+      text: 'Thank you for your payment. Invoice {number} for {company} has been issued.\n\nAmount (incl. GST): {amount}\nPeriod: {period}',
+      vars: ['number', 'company', 'amount', 'period'],
+      note: 'The greeting is added above it.',
+    },
+    { k: 'action', label: 'Link line', text: 'View and download the invoice:', note: 'The link to the invoice follows on the next line.' },
+  ]),
+  ...section('Email: payment failed', 'copy.email.payment_failed', 'Sent once per failed payment: an AutoPay renewal the bank refused, or a checkout payment that did not go through.', [
+    { k: 'subject', label: 'Subject', text: 'Payment failed for {company} on {product}', vars: ['company', 'product'] },
+    {
+      k: 'body',
+      label: 'Body',
+      text: 'A payment of {amount} for {what} did not go through.\n\nReason: {reason}',
+      vars: ['amount', 'what', 'reason'],
+      note: 'The greeting is added above it.',
+    },
+    {
+      k: 'retry',
+      label: 'What happens next: renewal, will retry',
+      text: 'We will try again automatically every day until {retry_until}. Please make sure your payment method can be charged, or pay now from the subscription page:',
+      vars: ['retry_until'],
+      note: 'The link to the subscription page follows on the next line.',
+    },
+    {
+      k: 'final',
+      label: 'What happens next: renewal, no more retries',
+      text: 'No further automatic attempts will be made. Please pay from the subscription page to keep your workspace running:',
+      note: 'The link to the subscription page follows on the next line.',
+    },
+    {
+      k: 'checkout',
+      label: 'What happens next: checkout',
+      text: 'Nothing was charged and nothing has changed in your workspace. You can try again from the subscription page:',
+      note: 'The link to the subscription page follows on the next line.',
+    },
+  ]),
+  ...section('Email: plan changed', 'copy.email.plan_changed', 'Sent when the subscription plan changes, from the Subscription page or by the Pratibha team.', [
+    { k: 'subject', label: 'Subject', text: 'Your {product} plan is now {new_plan}', vars: ['product', 'new_plan'] },
+    {
+      k: 'body',
+      label: 'Body',
+      text: '{company} has moved from {old_plan} to {new_plan}, effective {effective_date}.',
+      vars: ['company', 'old_plan', 'new_plan', 'effective_date'],
+      note: 'The greeting is added above it.',
+    },
+    { k: 'action', label: 'Link line', text: 'See your plan and usage:', note: 'The link to the subscription page follows on the next line.' },
   ]),
 ];
 
@@ -124,6 +262,8 @@ const AUTH: SettingDef[] = [
     { k: 'submitting', label: 'Button while working', text: 'Logging in…' },
     { k: 'no_account', label: 'Sign-up prompt', text: "Don't have an account?", note: 'Followed by the sign-up link.' },
     { k: 'signup_link', label: 'Sign-up link', text: 'Create a workspace' },
+    { k: 'forgot_link', label: 'Forgot-password link', text: 'Forgot password?' },
+    { k: 'error_link', label: 'Error: emailed link did not work', text: 'That link has expired or was already used. Log in, or use Forgot password? to get a new one.', note: 'Shown when a confirmation or reset link could not be used.' },
     { k: 'error_no_workspace', label: 'Error: login has no workspace', text: 'This login is not linked to a workspace. Sign up to create one, or ask your admin for an invite.' },
     { k: 'error_workspace_lookup', label: 'Error: workspace lookup failed', text: 'Could not determine your workspace. Please try again.' },
   ]),
@@ -143,6 +283,12 @@ const AUTH: SettingDef[] = [
     { k: 'error_password_short', label: 'Error: password too short', text: 'Use a password of at least {min} characters.', vars: ['min'] },
     { k: 'error_workspace_name', label: 'Error: no workspace name', text: 'Enter a workspace name.' },
     { k: 'error_failed', label: 'Error: sign-up failed', text: 'Signup failed', note: 'Only when the server gives no reason of its own.' },
+    { k: 'check_title', label: 'After sign-up: heading', text: 'Check your inbox' },
+    { k: 'check_body', label: 'After sign-up: confirmation sent', text: 'We sent a link to {email}. Open it to confirm your address and go to your workspace.', vars: ['email'] },
+    { k: 'check_failed', label: 'After sign-up: confirmation not sent', text: 'Your workspace is ready, but the confirmation email to {email} could not be sent. Try sending it again in a minute.', vars: ['email'] },
+    { k: 'resend', label: 'After sign-up: resend button', text: 'Send the link again' },
+    { k: 'resending', label: 'After sign-up: resend button while working', text: 'Sending…' },
+    { k: 'resent', label: 'After sign-up: resent', text: 'Sent again. It can take a minute or two; check your spam folder too.' },
   ]),
   ...section('Verify email', 'copy.auth.verify', 'The enter-your-code screen.', [
     { k: 'title', label: 'Heading', text: 'Verify your email' },
@@ -150,6 +296,27 @@ const AUTH: SettingDef[] = [
     { k: 'submit', label: 'Button', text: 'Verify' },
     { k: 'submitting', label: 'Button while working', text: 'Verifying...' },
     { k: 'error_failed', label: 'Error: verification failed', text: 'Verification failed', note: 'Only when the server gives no reason of its own.' },
+    { k: 'resend_heading', label: 'Resend: heading', text: 'Need a new confirmation link?' },
+    { k: 'resend_email_label', label: 'Resend: email field', text: 'Email you signed up with' },
+    { k: 'resend_submit', label: 'Resend: button', text: 'Send a new link' },
+    { k: 'resend_submitting', label: 'Resend: button while working', text: 'Sending…' },
+    { k: 'resend_sent', label: 'Resend: sent', text: 'If that address is waiting to be confirmed, a new link is on its way.' },
+  ]),
+  ...section('Forgot password', 'copy.auth.forgot', 'The ask-for-a-reset-link screen, opened from "Forgot password?" on the log-in screen.', [
+    { k: 'title', label: 'Heading', text: 'Reset your password' },
+    { k: 'subtitle', label: 'Sub-heading', text: 'Enter the email you sign in with and we will send you a link to choose a new password.' },
+    { k: 'email_label', label: 'Email field', text: 'Work email' },
+    { k: 'submit', label: 'Button', text: 'Send reset link' },
+    { k: 'submitting', label: 'Button while working', text: 'Sending…' },
+    {
+      k: 'sent',
+      label: 'After sending',
+      text: 'If an account uses {email}, a link to reset its password is on its way. It can take a minute or two; check your spam folder too.',
+      vars: ['email'],
+      note: 'Shown whether or not the address has an account, so the screen cannot be used to find out who does.',
+    },
+    { k: 'error_failed', label: 'Error: request failed', text: 'That did not work. Try again in a minute.' },
+    { k: 'back_link', label: 'Back link', text: 'Back to log in' },
   ]),
   ...section('Reset password', 'copy.auth.reset', 'The choose-a-new-password screen a reset link opens.', [
     { k: 'title', label: 'Heading', text: 'Choose a new password' },

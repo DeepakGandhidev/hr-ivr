@@ -1,12 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
-import { Action, ValidationError, writeAuditLog } from "@pratibha/shared";
-import { authorizeTenant } from "@/lib/authz";
+import { Action, AppError, ValidationError, writeAuditLog } from "@pratibha/shared";
+import { authorizeTenant, type RequestContext } from "@/lib/authz";
 import { handleApi } from "@/lib/api-errors";
-import { createClient } from "@/lib/supabase/server";
 import { passwordMatches } from "@/lib/reauth";
 import { authDb } from "@/lib/auth-db";
 import { sendEmail } from "@/lib/email";
-import { emailChangeRequestedEmail } from "@/lib/copy-emails";
+import { prepareEmailChange } from "@/lib/auth-emails";
+import { GoTrueError } from "@/lib/gotrue-admin";
 import { z } from "zod";
 
 export const runtime = "nodejs";
@@ -22,6 +22,9 @@ const emailSchema = z.object({
  * The email is the login identity, so this is a credential change, not a
  * profile edit, and it is treated like one: the current password is required,
  * and the new address must be confirmed before it takes effect.
+ *
+ * GoTrue holds the pending change and verifies the link, but no longer mails
+ * it: Pratibha sends the confirmation from its own mailbox (lib/auth-emails).
  *
  * Our `users` row is deliberately NOT updated here. GoTrue holds the pending
  * change until the new address is verified, and writing our copy first would
@@ -47,8 +50,6 @@ export async function POST(
       throw new ValidationError("That is already your email address.");
     }
 
-    const supabase = createClient();
-
     // Checked on a throwaway client, so this browser keeps its own session
     // (Batch 5, P01).
     if (!(await passwordMatches(ctx.user.email, parsed.data.currentPassword))) {
@@ -58,9 +59,8 @@ export async function POST(
       );
     }
 
-    // GoTrue sends the confirmation and holds the change until it is followed.
-    const { error } = await supabase.auth.updateUser({ email: nextEmail });
-    if (error) throw new ValidationError(error.message);
+    // GoTrue holds the change until the link is followed; we send the link.
+    const emails = await startChange(ctx, nextEmail, request.nextUrl.origin);
 
     await tx(async (db) => {
       await writeAuditLog(db, {
@@ -74,10 +74,7 @@ export async function POST(
       });
     });
 
-    // The OLD address is told, because that is the one a thief would be trying
-    // to move away from. The new address gets GoTrue's confirmation link.
-    const email = emailChangeRequestedEmail({ name: ctx.user.name, oldEmail: ctx.user.email, newEmail: nextEmail });
-    await sendEmail({ kind: "account_email_change_notice", tenantId: ctx.tenant.id, to: ctx.user.email, subject: email.subject, body: email.body }).catch(() => {});
+    await sendChangeEmails(ctx, nextEmail, emails);
 
     return NextResponse.json({
       ok: true,
@@ -85,6 +82,39 @@ export async function POST(
       message: `Check ${nextEmail} for a confirmation link. Your current address stays active until then.`,
     });
   });
+}
+
+type ChangeEmails = Awaited<ReturnType<typeof prepareEmailChange>>;
+
+/** Ask GoTrue to hold the change and issue its link(s), without it mailing anything. */
+async function startChange(ctx: RequestContext, nextEmail: string, origin: string): Promise<ChangeEmails> {
+  try {
+    return await prepareEmailChange({
+      tenantSlug: ctx.tenant.slug,
+      name: ctx.user.name,
+      oldEmail: ctx.user.email,
+      newEmail: nextEmail,
+      origin,
+    });
+  } catch (err) {
+    // GoTrue's 4xx are about the address (taken, invalid): the person can fix those.
+    if (err instanceof GoTrueError && err.status < 500) throw new ValidationError(err.message);
+    throw err;
+  }
+}
+
+/**
+ * The new address gets the confirmation link. The OLD address is told, because
+ * that is the one a thief would be trying to move away from.
+ */
+async function sendChangeEmails(ctx: RequestContext, nextEmail: string, emails: ChangeEmails): Promise<void> {
+  const sent = await sendEmail({ kind: "auth_email_change_confirm", tenantId: ctx.tenant.id, to: nextEmail, subject: emails.toNew.subject, body: emails.toNew.body });
+  await sendEmail({ kind: emails.toOldKind, tenantId: ctx.tenant.id, to: ctx.user.email, subject: emails.toOld.subject, body: emails.toOld.body }).catch(() => {});
+  if (!sent.ok) {
+    console.error(`[profile/email] confirmation to ${nextEmail} not sent:`, sent.error);
+    // The change is held either way; Resend can try again once mail works.
+    throw new AppError("EMAIL_NOT_SENT", `Your change is waiting, but the confirmation email to ${nextEmail} could not be sent: ${sent.error ?? "unknown error"}`, 502);
+  }
 }
 
 /**
@@ -113,8 +143,9 @@ export async function PUT(request: NextRequest, { params }: { params: { tenant: 
     const { ctx } = await authorizeTenant(params.tenant, Action.candidateRead);
     const pending = await pendingEmail(ctx.user.authProviderId);
     if (!pending) throw new ValidationError("There is no email change waiting for confirmation.");
-    const { error } = await createClient().auth.resend({ type: "email_change", email: pending });
-    if (error) throw new ValidationError(error.message);
+    // Fresh links for both addresses: a new token restarts GoTrue's count of
+    // confirmations, so the old address's approval has to be sent again too.
+    await sendChangeEmails(ctx, pending, await startChange(ctx, pending, request.nextUrl.origin));
     return { ok: true, pendingEmail: pending };
   });
 }

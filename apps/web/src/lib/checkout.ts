@@ -3,6 +3,7 @@ import { adminPrisma } from "@pratibha/prisma";
 import { writeAuditLog } from "@pratibha/shared";
 import { cashfreeConfig, cashfreeRequest, chargePaymentId, ledgerMethod, rupees } from "@/lib/cashfree";
 import { nextPeriodEnd } from "@/lib/autopay";
+import { notifyInvoiceIssued, notifyPlanChanged } from "@/lib/billing-emails";
 
 /**
  * One-time Cashfree checkouts: top-ups and plan upgrades, paid there and then
@@ -101,14 +102,14 @@ export async function syncOrder(orderId: string): Promise<string> {
  */
 export async function applyPaidOrder(orderId: string, payment: { reference: string; paymentGroup?: string | null }) {
   const now = new Date();
-  await adminPrisma.$transaction(async (db) => {
+  const applied = await adminPrisma.$transaction(async (db) => {
     const order = await db.checkoutOrder.findUnique({ where: { orderId } });
-    if (!order || order.status === "paid") return;
+    if (!order || order.status === "paid") return null;
     const claimed = await db.checkoutOrder.updateMany({
       where: { id: order.id, status: { not: "paid" } },
       data: { status: "paid", paidAt: now },
     });
-    if (claimed.count === 0) return;
+    if (claimed.count === 0) return null;
 
     const invoice = await db.invoice.findUniqueOrThrow({
       where: { id: order.invoiceId },
@@ -185,7 +186,20 @@ export async function applyPaidOrder(orderId: string, payment: { reference: stri
       entityId: invoice.id,
       after: { invoice: invoice.number, totalPaise: invoice.totalPaise, packId: order.packId, planId: order.planId, reference: payment.reference },
     });
+    return {
+      tenantId: tenant.id,
+      invoiceId: invoice.id,
+      planChange:
+        order.purpose === "plan_change" && order.planId
+          ? { fromPlanId: tenant.status === "trial" ? null : tenant.planId, toPlanId: order.planId }
+          : null,
+    };
   });
+
+  // After the commit, and never failing the payment.
+  if (!applied) return;
+  await notifyInvoiceIssued(applied.invoiceId);
+  if (applied.planChange) await notifyPlanChanged({ tenantId: applied.tenantId, ...applied.planChange, at: now });
 }
 
 /** A failed or abandoned checkout: nothing was bought, the invoice is voided. */

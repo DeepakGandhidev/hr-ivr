@@ -1,6 +1,7 @@
 import { prisma } from '@pratibha/prisma';
 import { advanceCandidateStatus, parseBlockLibrary } from '@pratibha/shared';
 import { emailsMatch, normaliseSpokenEmail } from '../lib/emailMatch.js';
+import { notifyReportReady } from '../notify/reportReady.js';
 
 // Worker queries cross tenant boundaries for caller recognition, so this process
 // must connect with a Postgres role that bypasses RLS (e.g. Supabase service_role
@@ -326,6 +327,10 @@ export async function createAssessmentReport(payload) {
   } catch {
     // Left to the next event to correct; the report itself is already saved.
   }
+
+  // The hiring team hears once the report exists. Not awaited: the email is
+  // news about the report, not part of it, and it never throws.
+  void notifyReportReady(report.interviewCallId);
 
   return report;
 }

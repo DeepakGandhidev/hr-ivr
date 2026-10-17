@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { invoiceIdFromPaymentId, verifyCashfreeWebhook } from "@/lib/cashfree";
 import { settleCharge, updateMandate } from "@/lib/autopay";
 import { applyPaidOrder } from "@/lib/checkout";
+import { notifyCheckoutFailed } from "@/lib/billing-emails";
 
 export const runtime = "nodejs";
 
@@ -18,7 +19,12 @@ interface WebhookBody {
     subscription_details?: { subscription_id?: string; subscription_status?: string } | null;
     /** One-time checkout (PG) events carry the order and payment here. */
     order?: { order_id?: string } | null;
-    payment?: { cf_payment_id?: string | number; payment_status?: string; payment_group?: string | null } | null;
+    payment?: {
+      cf_payment_id?: string | number;
+      payment_status?: string;
+      payment_group?: string | null;
+      payment_message?: string | null;
+    } | null;
   };
 }
 
@@ -103,10 +109,18 @@ export async function POST(request: NextRequest) {
         }
         break;
       }
+
+      // A checkout payment the bank or card refused. The order stays open (the
+      // customer may retry on the same page; only its expiry fails it), but
+      // they are told, once per order. Never throws.
+      case "PAYMENT_FAILED_WEBHOOK": {
+        const orderId = data.order?.order_id;
+        if (orderId) await notifyCheckoutFailed(orderId, data.payment?.payment_message);
+        break;
+      }
       default:
-        // Pre-debit notices, refunds, card expiry reminders, and failed or
-        // dropped checkout attempts (the customer may retry on the same page;
-        // only the order's expiry, seen on return, fails it): acknowledged.
+        // Pre-debit notices, refunds, card expiry reminders, and dropped
+        // checkout attempts: acknowledged.
         break;
     }
   } catch (err) {

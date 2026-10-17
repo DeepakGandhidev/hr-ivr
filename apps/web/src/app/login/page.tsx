@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
@@ -14,6 +14,12 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+
+  // /auth/confirm sends a link it could not use back here (?link=expired|invalid).
+  useEffect(() => {
+    const link = new URLSearchParams(window.location.search).get("link");
+    if (link === "expired" || link === "invalid") setError(t("copy.auth.login.error_link"));
+  }, [t]);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -88,7 +94,10 @@ export default function LoginPage() {
           </div>
 
           <div>
-            <label htmlFor="password">{t("copy.auth.login.password_label")}</label>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
+              <label htmlFor="password">{t("copy.auth.login.password_label")}</label>
+              <Link href="/forgot-password" style={{ fontSize: 13 }}>{t("copy.auth.login.forgot_link")}</Link>
+            </div>
             <input
               id="password"
               type="password"

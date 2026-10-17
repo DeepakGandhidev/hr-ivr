@@ -10,6 +10,7 @@ import {
 import { setting } from "@pratibha/shared/settings-runtime";
 import { cashfreeRequest, ledgerMethod, type CashfreeSubscription } from "@/lib/cashfree";
 import { paymentProvider, sellerIdentity } from "@/lib/payments";
+import { notifyInvoiceIssued, notifyPaymentFailed } from "@/lib/billing-emails";
 
 /**
  * AutoPay: renewing a period against the customer's mandate, and settling the
@@ -222,6 +223,7 @@ export async function runRenewals(now: Date = new Date()): Promise<number> {
             await recordFailure(db, sub.tenant, invoice.id, charge.error ?? "No active mandate", now);
           }
         });
+        if (!charge.charged) await notifyPaymentFailed(invoice.id);
         raised++;
       } catch (err) {
         console.error(`[autopay] renewal for subscription ${sub.id} failed`, err);
@@ -250,6 +252,8 @@ export async function runRenewals(now: Date = new Date()): Promise<number> {
             const tenant = await db.tenant.findUniqueOrThrow({ where: { id: p.tenantId } });
             await recordFailure(db, tenant, invoice.id, charge.error ?? "No active mandate", now);
           });
+          // Keyed on the ledger row, so a retry that fails again does not mail again.
+          await notifyPaymentFailed(invoice.id);
         }
       } catch (err) {
         console.error(`[autopay] retry for invoice ${invoice.id} failed`, err);
@@ -311,12 +315,12 @@ export async function settleCharge(args: {
   failureReason?: string | null;
 }) {
   const now = new Date();
-  await adminPrisma.$transaction(async (db) => {
+  const settled = await adminPrisma.$transaction(async (db) => {
     const invoice = await db.invoice.findUnique({
       where: { id: args.invoiceId },
       include: { subscription: { include: { tenant: true } } },
     });
-    if (!invoice || invoice.status === "paid" || invoice.status === "void") return;
+    if (!invoice || invoice.status === "paid" || invoice.status === "void") return null;
     const sub = invoice.subscription;
     const tenant = sub.tenant;
     const isRenewal = sub.renewalInvoiceId === invoice.id;
@@ -331,7 +335,7 @@ export async function settleCharge(args: {
         entityId: invoice.id,
         after: { invoice: invoice.number, reason: args.failureReason, reference: args.reference },
       });
-      return;
+      return "failed" as const;
     }
 
     await db.invoice.update({ where: { id: invoice.id }, data: { status: "paid", paidAt: now } });
@@ -384,7 +388,12 @@ export async function settleCharge(args: {
       entityId: invoice.id,
       after: { invoice: invoice.number, totalPaise: invoice.totalPaise, reference: args.reference, renewal: isRenewal },
     });
+    return "paid" as const;
   });
+
+  // After the commit, and never failing the settlement.
+  if (settled === "paid") await notifyInvoiceIssued(args.invoiceId);
+  else if (settled === "failed") await notifyPaymentFailed(args.invoiceId);
 }
 
 /** Cashfree's mandate states, as ours. Null means no change worth recording. */

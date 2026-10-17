@@ -17,6 +17,7 @@ import {
   activePromptBlocks,
 } from '../db/index.js';
 import { isTenantPaused } from './tenantStatus.js';
+import { notifyQuotaIfLow } from '../notify/quotaWarning.js';
 
 /**
  * A call's timing limits, read from the platform settings when it starts and
@@ -596,8 +597,14 @@ export class CallSession {
       });
 
       if (billable) {
-        await incrementInterviewUsage(session.tenant.id, minutes).catch(err =>
-          this.logger.error({ err: err.message }, 'Interview usage increment failed'));
+        const meter = await incrementInterviewUsage(session.tenant.id, minutes).catch(err => {
+          this.logger.error({ err: err.message }, 'Interview usage increment failed');
+          return null;
+        });
+        // Minutes running low or run out, judged on the meter as it now
+        // stands. Not awaited, so finishing the call and the analysis never
+        // wait on mail; it never throws.
+        if (meter) void notifyQuotaIfLow(meter, { logger: this.logger });
       } else {
         this.logger.info({
           sessionId: session.id,

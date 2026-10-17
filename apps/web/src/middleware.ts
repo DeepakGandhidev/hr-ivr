@@ -10,6 +10,7 @@ const PUBLIC_PATHS = [
   "/api/auth",
   "/api/public/",
   "/reset-password",
+  "/forgot-password",
   "/j/",
   "/careers/",
   "/webhook/",

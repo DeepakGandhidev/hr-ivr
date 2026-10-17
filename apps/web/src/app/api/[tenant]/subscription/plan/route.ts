@@ -8,6 +8,7 @@ import { currentPlan } from "@/lib/pricing";
 import { paymentProvider } from "@/lib/payments";
 import { issueInvoice, nextPeriodEnd } from "@/lib/autopay";
 import { billingPhone, proratedUpgradePaise, startCheckout } from "@/lib/checkout";
+import { notifyPlanChanged } from "@/lib/billing-emails";
 import { adminPrisma } from "@pratibha/prisma";
 import { z } from "zod";
 
@@ -97,7 +98,10 @@ export async function POST(
       }
     }
 
-    return tx(async (db) => {
+    // Set once the change is written; the email goes after the commit.
+    let changed = null as { fromPlanId: string | null; toPlanId: string } | null;
+
+    const response = await tx(async (db) => {
       const subscription = await getOrCreateSubscription(db, ctx.tenant);
 
       const meter = await db.usageMeter.findUnique({
@@ -151,6 +155,7 @@ export async function POST(
           : undefined,
       });
 
+      changed = { fromPlanId: ctx.tenant.status === "trial" ? null : ctx.tenant.planId, toPlanId: target.id };
       return NextResponse.json({
         subscription: updated,
         comparison,
@@ -158,5 +163,8 @@ export async function POST(
         note: "Your plan has been updated. Billing for the change will be actioned by the Pratibha team.",
       });
     });
+
+    if (changed) await notifyPlanChanged({ tenantId: ctx.tenant.id, ...changed });
+    return response;
   });
 }

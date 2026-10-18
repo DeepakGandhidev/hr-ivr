@@ -1,8 +1,10 @@
+import { wantsNotification } from "@pratibha/shared";
 import { appUrl as publicAppUrlFor } from "@/lib/app-url";
 import { settingText } from "@pratibha/shared/settings-runtime";
 import { sendAsTenant } from "@/lib/email";
 import { copyText } from "@/lib/copy";
 import type { TenantTransactionClient } from "@/lib/authz";
+import { sendWhatsAppInBackground, wantsWhatsApp } from "@/lib/whatsapp";
 
 /**
  * Internal notifications to the hiring team.
@@ -25,6 +27,8 @@ export interface ShortlistNotificationInput {
   tenantSlug: string;
   jobId: string;
   jobTitle: string;
+  /** For the WhatsApp alert's profile link and its once-per-person key. */
+  candidateId: string;
   candidateName: string;
   score: number;
   reasonSummary: string;
@@ -80,10 +84,20 @@ export async function notifyCandidateShortlisted(
   try {
     // Owners and admins only. A viewer cannot approve a shortlist, so telling
     // them one is waiting is noise they can do nothing about.
-    const { recipients, connection } = await tx(async (db) => ({
-      recipients: await db.user.findMany({
-        where: { tenantId: input.tenantId, role: { in: ["owner", "admin"] as never } },
-        select: { email: true, name: true },
+    const { recipients, phones, connection } = await tx(async (db) => ({
+      // Still members, and not switched off in My profile — the same rule
+      // every other team email follows.
+      recipients: (
+        await db.user.findMany({
+          where: { tenantId: input.tenantId, role: { in: ["owner", "admin"] as never }, removedAt: null },
+          select: { email: true, name: true, notificationPrefs: true },
+        })
+      ).filter((u) => wantsNotification(u.notificationPrefs, "shortlist_ready")),
+      // WhatsApp only to people who asked for it in My profile, are still
+      // members, and left this alert on.
+      phones: await db.user.findMany({
+        where: { tenantId: input.tenantId, role: { in: ["owner", "admin"] as never }, removedAt: null, whatsappOptIn: true, phoneE164: { not: null } },
+        select: { id: true, phoneE164: true, whatsappOptIn: true, notificationPrefs: true },
       }),
       // Internal mail goes out the same way candidate mail does, so a tenant
       // whose sending domain is unverified still receives these.
@@ -93,9 +107,27 @@ export async function notifyCandidateShortlisted(
       }),
     }));
 
+    const appUrl = publicAppUrlFor("http://localhost:3000");
+
+    // In the background: the email below is what this function reports on.
+    sendWhatsAppInBackground(
+      wantsWhatsApp(phones, "shortlist_ready").map((user) => ({
+        kind: "shortlist_ready",
+        tenantId: input.tenantId,
+        to: user.phoneE164,
+        params: [
+          input.jobTitle,
+          input.tenantName,
+          input.candidateName,
+          `${input.score}/100`,
+          `${appUrl}/${input.tenantSlug}/candidates/${input.candidateId}`,
+        ],
+        dedupeKey: `wa_shortlist_ready:${input.candidateId}:${user.id}`,
+      }))
+    );
+
     if (recipients.length === 0) return { notified: 0 };
 
-    const appUrl = publicAppUrlFor("http://localhost:3000");
     const link = `${appUrl}/${input.tenantSlug}/jobs/${input.jobId}/shortlist`;
 
     const subject = shortlistSubject(input);

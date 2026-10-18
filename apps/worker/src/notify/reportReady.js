@@ -1,6 +1,7 @@
 import { prisma } from '@pratibha/prisma';
 import { deliverEmail } from '@pratibha/shared/mailer';
-import { teamRecipients } from './recipients.js';
+import { deliverWhatsApp } from '@pratibha/shared/whatsapp';
+import { teamRecipients, whatsappRecipients } from './recipients.js';
 import { copyText, portalUrl, productName } from './text.js';
 
 /** The recommendation as the portal's report page names it. */
@@ -40,7 +41,10 @@ export function reportReadyEmail({ candidateName, jobTitle, companyName, score, 
  * recipient per call, by dedupe key, so re-running the analysis never sends
  * the same news twice.
  */
-export async function notifyReportReady(interviewCallId, { db = prisma, send = deliverEmail, logger = console } = {}) {
+export async function notifyReportReady(
+  interviewCallId,
+  { db = prisma, send = deliverEmail, sendWhatsApp = deliverWhatsApp, logger = console } = {}
+) {
   try {
     const call = await db.interviewCall.findUnique({
       where: { id: interviewCallId },
@@ -64,16 +68,14 @@ export async function notifyReportReady(interviewCallId, { db = prisma, send = d
     if (!recipients.length) return { notified: 0 };
 
     const link = `${portalUrl()}/${candidate.tenant.slug}/candidates/${candidate.id}`;
-    const { subject, text } = reportReadyEmail(
-      {
-        candidateName: candidate.name?.trim() || 'A candidate',
-        jobTitle: candidate.job?.title ?? 'the role',
-        companyName: candidate.tenant.name,
-        score: call.assessmentReport.recommendationScore,
-        recommendation: call.assessmentReport.recommendation,
-      },
-      link
-    );
+    const facts = {
+      candidateName: candidate.name?.trim() || 'A candidate',
+      jobTitle: candidate.job?.title ?? 'the role',
+      companyName: candidate.tenant.name,
+      score: call.assessmentReport.recommendationScore,
+      recommendation: call.assessmentReport.recommendation,
+    };
+    const { subject, text } = reportReadyEmail(facts, link);
 
     let notified = 0;
     for (const user of recipients) {
@@ -87,7 +89,22 @@ export async function notifyReportReady(interviewCallId, { db = prisma, send = d
       });
       if (result.ok && result.status === 'sent') notified += 1;
     }
-    return { notified };
+
+    // The same news on WhatsApp, for those who asked for it. After the
+    // emails, so a slow Meta never holds them up.
+    const score = typeof facts.score === 'number' && Number.isFinite(facts.score) ? `${oneDecimal(facts.score)}/10` : 'not recorded';
+    let whatsapp = 0;
+    for (const user of whatsappRecipients(recipients)) {
+      const result = await sendWhatsApp(db, {
+        kind: 'report_ready',
+        tenantId: candidate.tenant.id,
+        to: user.phoneE164,
+        params: [facts.candidateName, facts.jobTitle, facts.companyName, score, link],
+        dedupeKey: `wa_report_ready:${call.id}:${user.id}`,
+      });
+      if (result.ok && result.status === 'sent') whatsapp += 1;
+    }
+    return { notified, ...(whatsapp ? { whatsapp } : {}) };
   } catch (err) {
     logger.error({ err: err.message, interviewCallId }, 'Report ready email failed');
     return { notified: 0, error: err.message };

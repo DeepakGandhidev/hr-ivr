@@ -148,6 +148,41 @@ model EmailLog {
   @@map("email_log")
 }
 
+/// Every WhatsApp message Pratibha sends through Meta's Cloud API, the same
+/// way email_log records email. `wamid` is Meta's message id: the webhook
+/// finds the row by it to record delivered, read or failed. Not tenant-scoped
+/// by RLS, like email_log.
+model WhatsappLog {
+  id        String    @id @default(cuid())
+  kind      String
+  tenantId  String?   @map("tenant_id")
+  toPhone   String    @map("to_phone")
+  template  String?
+  status    String    @default("sending") // sending | sent | delivered | read | failed | skipped
+  error     String?
+  wamid     String?   @unique
+  dedupeKey String?   @unique @map("dedupe_key")
+  createdAt DateTime  @default(now()) @map("created_at")
+  sentAt    DateTime? @map("sent_at")
+  updatedAt DateTime  @default(now()) @updatedAt @map("updated_at")
+
+  @@index([createdAt])
+  @@index([kind, createdAt])
+  @@map("whatsapp_log")
+}
+
+/// Numbers that replied STOP to a WhatsApp message. Nothing is sent to them
+/// again, from any workspace, until they reply START. Platform-wide because
+/// the sender is Pratibha's one business number.
+model WhatsappOptout {
+  phoneE164 String   @id @map("phone_e164")
+  createdAt DateTime @default(now()) @map("created_at")
+  /// What opted them out, e.g. "reply: STOP".
+  source    String?
+
+  @@map("whatsapp_optouts")
+}
+
 /// What each running app (portal, worker) last reported using for every
 /// platform setting, so the admin panel can show values that come from a
 /// server's .env. Separate from platform_settings on purpose: the portal's
@@ -553,6 +588,12 @@ model User {
   /// silently off for everyone who has ever saved preferences.
   notificationPrefs Json? @map("notification_prefs")
 
+  /// Mobile number for WhatsApp alerts (E.164), and whether they asked for
+  /// them. Both set in My profile; nothing is sent on WhatsApp without the
+  /// opt-in, and the email preferences above still decide which alerts.
+  phoneE164     String? @map("phone_e164")
+  whatsappOptIn Boolean @default(false) @map("whatsapp_opt_in")
+
   /// Two-factor authentication is deliberately NOT stored here. GoTrue owns it
   /// (auth.mfa_factors) and is the thing that actually gates a login; a second
   /// secret in this table could only be checked by our own screens, which an
@@ -866,6 +907,11 @@ model Candidate {
   /// Router score for an 'auto' match, so a confident hit is distinguishable
   /// from a marginal one when a recruiter reviews the pipeline.
   routingConfidence Int?     @map("routing_confidence")
+  /// The candidate asked for updates on WhatsApp (by replying START to
+  /// Pratibha's number). A reply of STOP clears it. With the admin panel's
+  /// "only message candidates who opted in" on, nobody else is messaged.
+  whatsappOptIn     Boolean   @default(false) @map("whatsapp_opt_in")
+  whatsappOptInAt   DateTime? @map("whatsapp_opt_in_at")
   createdAt         DateTime @default(now()) @map("created_at")
 
   tenant         Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)

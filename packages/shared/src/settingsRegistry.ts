@@ -20,6 +20,7 @@
 import { COPY_SETTINGS } from './registry/copy.js';
 import { AI_STEP_SETTINGS } from './registry/aiSteps.js';
 import { EMAIL_SWITCH_SETTINGS } from './registry/emails.js';
+import { WHATSAPP_SETTINGS, WHATSAPP_SWITCH_SETTINGS } from './registry/whatsapp.js';
 
 export type SettingType =
   | 'int'
@@ -95,7 +96,7 @@ export const SETTING_GROUPS: { id: SettingGroupId; label: string; blurb: string 
   { id: 'limits', label: 'Limits and uploads', blurb: 'Field lengths, file sizes, page sizes and caps.' },
   { id: 'features', label: 'Feature switches', blurb: 'Turn whole features on or off, and which plans get them.' },
   { id: 'security', label: 'Security and sessions', blurb: 'Passwords and sign-in windows.' },
-  { id: 'integrations', label: 'API keys and integrations', blurb: 'Credentials for AI, voice, telephony, email, payments and mailbox sign-in. Owner only.' },
+  { id: 'integrations', label: 'API keys and integrations', blurb: 'Credentials for AI, voice, telephony, email, WhatsApp, payments and mailbox sign-in. Owner only.' },
   { id: 'admin', label: 'Admin panel', blurb: 'Sessions, approvals and caps for this panel itself.' },
   { id: 'copy', label: 'Text and emails', blurb: 'Every message, label and email customers and candidates see. Empty or unchanged keeps the original wording.' },
   { id: 'ai_steps', label: 'AI call steps', blurb: 'What the AI is told to do at each step of a call. Changes reach the next call.' },
@@ -321,7 +322,14 @@ const CORE_SETTINGS: SettingDef[] = [
   { key: 'admin.delete_hold_days', group: 'admin', section: 'Workspaces', label: 'Hold a deleted workspace for', type: 'int', default: 30, min: 1, max: 365, unit: 'days', applies: 'live', apps: A, ownerOnly: true },
 ];
 
-export const SETTINGS: SettingDef[] = [...CORE_SETTINGS, ...EMAIL_SWITCH_SETTINGS, ...COPY_SETTINGS, ...AI_STEP_SETTINGS];
+export const SETTINGS: SettingDef[] = [
+  ...CORE_SETTINGS,
+  ...WHATSAPP_SETTINGS,
+  ...EMAIL_SWITCH_SETTINGS,
+  ...WHATSAPP_SWITCH_SETTINGS,
+  ...COPY_SETTINGS,
+  ...AI_STEP_SETTINGS,
+];
 
 export const SETTINGS_BY_KEY: Record<string, SettingDef> = Object.fromEntries(SETTINGS.map((d) => [d.key, d]));
 

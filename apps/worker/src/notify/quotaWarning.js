@@ -1,7 +1,8 @@
 import { prisma } from '@pratibha/prisma';
 import { deliverEmail } from '@pratibha/shared/mailer';
+import { deliverWhatsApp } from '@pratibha/shared/whatsapp';
 import { PLANS, TRIAL_LIMITS, quotaState, quotaWarningThresholds } from '@pratibha/shared';
-import { teamRecipients } from './recipients.js';
+import { teamRecipients, whatsappRecipients } from './recipients.js';
 import { copyText, portalUrl, productName } from './text.js';
 
 /**
@@ -58,7 +59,10 @@ export function quotaEmail(level, { companyName, used, limit, remaining, percent
  * month finds it already sent. Never throws: the call is over and billed, and
  * a mail fault must not reach it.
  */
-export async function notifyQuotaIfLow(meter, { db = prisma, send = deliverEmail, logger = console } = {}) {
+export async function notifyQuotaIfLow(
+  meter,
+  { db = prisma, send = deliverEmail, sendWhatsApp = deliverWhatsApp, logger = console } = {}
+) {
   try {
     if (!meter?.tenantId || !meter.period) return { notified: 0 };
 
@@ -106,7 +110,20 @@ export async function notifyQuotaIfLow(meter, { db = prisma, send = deliverEmail
       });
       if (result.ok && result.status === 'sent') notified += 1;
     }
-    return { notified, level: state.level };
+
+    // On WhatsApp too, for those who asked; keyed like the email, per person.
+    let whatsapp = 0;
+    for (const user of whatsappRecipients(recipients)) {
+      const result = await sendWhatsApp(db, {
+        kind: 'quota_warning',
+        tenantId: tenant.id,
+        to: user.phoneE164,
+        params: [tenant.name, String(Math.round(state.used * 10) / 10), String(state.limit), link],
+        dedupeKey: `wa_quota_warning:${tenant.id}:${meter.period}:${state.level}:${user.id}`,
+      });
+      if (result.ok && result.status === 'sent') whatsapp += 1;
+    }
+    return { notified, level: state.level, ...(whatsapp ? { whatsapp } : {}) };
   } catch (err) {
     logger.error({ err: err.message, tenantId: meter?.tenantId }, 'Quota warning email failed');
     return { notified: 0, error: err.message };

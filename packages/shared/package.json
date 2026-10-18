@@ -41,6 +41,14 @@
     "./email-kinds": {
       "import": "./dist/emailKinds.js",
       "types": "./dist/emailKinds.d.ts"
+    },
+    "./whatsapp": {
+      "import": "./dist/whatsapp.js",
+      "types": "./dist/whatsapp.d.ts"
+    },
+    "./whatsapp-kinds": {
+      "import": "./dist/whatsappKinds.js",
+      "types": "./dist/whatsappKinds.d.ts"
     }
   },
   "scripts": {

@@ -154,6 +154,7 @@ export async function screenCandidate(args: {
         tenantSlug: tenant.slug,
         jobId: candidate.jobId,
         jobTitle: candidate.job.title,
+        candidateId,
         candidateName: candidate.name ?? candidate.email ?? "A candidate",
         score: result.score,
         reasonSummary: result.reasonSummary,

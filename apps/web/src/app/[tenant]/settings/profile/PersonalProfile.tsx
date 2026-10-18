@@ -13,6 +13,8 @@ interface Me {
   timezone: string | null;
   photoAssetId: string | null;
   notificationPrefs: Record<string, boolean> | null;
+  phoneE164: string | null;
+  whatsappOptIn: boolean;
 }
 
 interface NotificationType {
@@ -78,6 +80,7 @@ export default function PersonalProfile({
   const [me, setMe] = useState<Me | null>(null);
   const [name, setName] = useState("");
   const [tzText, setTzText] = useState("");
+  const [phone, setPhone] = useState("");
   const [timezones, setTimezones] = useState<string[]>([]);
   const [types, setTypes] = useState<NotificationType[]>([]);
   const [sessions, setSessions] = useState<SessionRow[]>([]);
@@ -112,6 +115,7 @@ export default function PersonalProfile({
     setMe(data.user);
     setName(data.user.name ?? "");
     setTzText(data.user.timezone ?? "");
+    setPhone(data.user.phoneE164 ?? "");
     setTimezones(data.timezones ?? []);
     setTypes(data.notificationTypes ?? []);
     const e = await fetch(`/api/${tenant}/profile/email`, { cache: "no-store" });
@@ -166,6 +170,30 @@ export default function PersonalProfile({
     }
     setTzText(match);
     if (match !== me.timezone) await patch({ timezone: match }, "Timezone saved.");
+  }
+
+  async function savePhone() {
+    if (!me || (phone.trim() || null) === (me.phoneE164 ?? null)) return;
+    setSaving(true);
+    setError(null);
+    try {
+      const res = await fetch(`/api/${tenant}/profile`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ phone: phone.trim() || null }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setError(data.message || "Could not save your number");
+        return;
+      }
+      setMe(data.user);
+      // Shown as stored (+91…), so the person sees the number alerts go to.
+      setPhone(data.user.phoneE164 ?? "");
+      toast.show(data.user.phoneE164 ? "Mobile number saved." : "Mobile number removed.");
+    } finally {
+      setSaving(false);
+    }
   }
 
   async function uploadPhoto(file: File) {
@@ -389,6 +417,42 @@ export default function PersonalProfile({
                 </label>
               );
             })}
+          </section>
+
+          <section className="mp-card" aria-labelledby={`${uid}-wa`}>
+            <div>
+              <h2 id={`${uid}-wa`} className="mp-title">WhatsApp alerts</h2>
+              <p className="mp-help">The alerts you get by email above can also come on WhatsApp. Reply STOP to any of them to stop them all.</p>
+            </div>
+            <div className="mp-field">
+              <label htmlFor={`${uid}-phone`}>Mobile number for WhatsApp alerts</label>
+              <input
+                id={`${uid}-phone`}
+                type="tel"
+                inputMode="tel"
+                autoComplete="tel"
+                placeholder="98765 43210"
+                value={phone}
+                maxLength={40}
+                aria-describedby={`${uid}-phone-h`}
+                onChange={(e) => setPhone(e.target.value)}
+                onBlur={savePhone}
+                onKeyDown={(e) => e.key === "Enter" && (e.currentTarget as HTMLInputElement).blur()}
+              />
+              <p id={`${uid}-phone-h`} className="mp-help">An Indian mobile, or any number with its country code.</p>
+            </div>
+            <label className="mp-pref">
+              <input
+                type="checkbox"
+                checked={me.whatsappOptIn}
+                disabled={saving || !me.phoneE164}
+                onChange={(e) => patch({ whatsappOptIn: e.target.checked }, e.target.checked ? "WhatsApp alerts on." : "WhatsApp alerts off.")}
+              />
+              <span>
+                <span className="mp-pref-label">Send me alerts on WhatsApp.</span>{" "}
+                {!me.phoneE164 && <span className="mp-pref-desc">Add your number first.</span>}
+              </span>
+            </label>
           </section>
         </div>
 

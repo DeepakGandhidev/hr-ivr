@@ -124,6 +124,19 @@ export class CallSession {
       if (Date.now() - this.lastVoiceAt > this.timing.idleHangupMs) this.finalise(TERMINAL.ABANDONED);
     }, 5000);
 
+    // Listen-only (admin panel): for a verification call that reads out a
+    // code. Speaking would talk over the robot voice and garble the digits the
+    // speech recogniser hears, so the agent says nothing at all and only
+    // records what it hears; the call ends when the caller hangs up or goes
+    // quiet. Nothing is matched, interviewed or billed.
+    if (setting('calls.listen_only')) {
+      session.listenOnly = true;
+      session.setState(STATES.CLOSE);
+      session.transcript?.record('listen_only', { callerNumber: session.callerNumber ?? null });
+      this.logger.info({ sessionId: session.id, callerNumber: session.callerNumber ?? null }, 'Listen-only call: answering silently');
+      return;
+    }
+
     // A workspace an admin has suspended (or is deleting) takes no interviews:
     // the caller hears a polite refusal, nothing is recorded against the
     // workspace and nothing is billed. The admin's unknown caller log notes it.
@@ -311,6 +324,12 @@ export class CallSession {
     this.turnStartedAt = Date.now();
     this.turnAudioReported = false;
     this.session.transcript?.record('caller', { text: utterance, state: this.session.state });
+
+    // Listen-only: write it down, plainly, and never reply.
+    if (this.session.listenOnly) {
+      this.logger.info({ sessionId: this.session.id, heard: utterance }, 'Listen-only heard');
+      return;
+    }
 
     this.pending.push(utterance);
     this.#pump();

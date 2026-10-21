@@ -43,6 +43,8 @@ export interface SaarthiUser {
   attrs?: Record<string, string | number | boolean | null | undefined>;
 }
 
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
 const part = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
 
 /** Saarthi refuses a token whose name, email or plan is null or empty, so those are left out. */
@@ -71,8 +73,9 @@ export function saarthiToken(user: SaarthiUser, secret = setting<string | null>(
   const payload = part({
     ...present({
       user_id: String(user.id).slice(0, 128),
-      name: user.name ?? undefined,
-      email: user.email ?? undefined,
+      name: user.name ? user.name.trim().slice(0, 100) : undefined,
+      // Saarthi refuses the whole token over a malformed email, so a bad one is left out.
+      email: user.email && EMAIL.test(user.email.trim()) ? user.email.trim() : undefined,
       plan: user.plan ? String(user.plan).slice(0, 50) : undefined,
     }),
     ...(Object.keys(attrs).length ? { attrs } : {}),

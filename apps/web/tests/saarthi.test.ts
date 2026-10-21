@@ -63,6 +63,15 @@ describe("saarthiToken", () => {
     expect(payload.attrs).not.toHaveProperty("k1");
   });
 
+  it("cuts the name to 100 characters and drops an email Saarthi would reject", () => {
+    const long = decode(saarthiToken({ id: "u3", name: "N".repeat(140), email: "not-an-email" }, SECRET)).payload;
+    expect(long.name).toHaveLength(100);
+    expect(long).not.toHaveProperty("email");
+
+    const tidy = decode(saarthiToken({ id: "u4", name: "  Asha  ", email: " asha@acme.in " }, SECRET)).payload;
+    expect(tidy).toMatchObject({ name: "Asha", email: "asha@acme.in" });
+  });
+
   it("refuses to sign without a secret", () => {
     expect(() => saarthiToken({ id: "u1" }, null)).toThrow(/secret/);
   });

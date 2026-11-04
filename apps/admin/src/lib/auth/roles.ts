@@ -11,6 +11,7 @@ import type { AdminRole } from "@pratibha/prisma";
  *   Engineer  sees everything, edits Platform settings and AI prompts, but
  *             cannot publish pricing, delete workspaces, manage admins, or
  *             change Owner-only settings (API keys, billing, security).
+ *   Owner and Engineer both edit and publish the website (Website).
  *   Support   can view, Sign in as with a reason, and grant goodwill minutes up
  *             to the configured cap. Nothing else.
  */
@@ -36,6 +37,8 @@ export const PERMISSIONS = [
   "settings.owner",
   "prompts.edit",
   "team.manage",
+  "website.edit",
+  "website.publish",
 ] as const;
 
 export type Permission = (typeof PERMISSIONS)[number];
@@ -90,6 +93,9 @@ export function refusalReason(role: AdminRole, permission: Permission): string {
       return `${who} cannot edit workspace details. Only an Owner or Engineer can.`;
     case "settings.owner":
       return `${who} cannot change API keys, billing or security settings. Only an Owner can.`;
+    case "website.edit":
+    case "website.publish":
+      return `${who} cannot change the website. Only an Owner or Engineer can.`;
     case "prompts.edit":
       return `${who} cannot change AI prompts. Only an Owner or Engineer can.`;
     default:

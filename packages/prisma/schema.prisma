@@ -1618,3 +1618,42 @@ model CheckoutOrder {
   @@index([tenantId, createdAt])
   @@map("checkout_orders")
 }
+
+/// Marketing site content the admin panel edits (Website): page SEO, blog
+/// posts, testimonials, FAQ items and company details, one row per item.
+/// `draft` is what the panel shows and edits; `live` is what the site was last
+/// built from. Publishing copies draft to live for every row (a null draft
+/// means "remove on publish") and rebuilds pratibha.tech.
+model SiteEntry {
+  id          String    @id @default(cuid())
+  /// page | company | testimonial | faq | post
+  kind        String
+  /// Page key, "company", or the item's own id.
+  key         String
+  position    Int       @default(0)
+  draft       Json?
+  live        Json?
+  updatedBy   String?   @map("updated_by")
+  updatedAt   DateTime  @default(now()) @updatedAt @map("updated_at")
+  publishedAt DateTime? @map("published_at")
+
+  @@unique([kind, key])
+  @@map("site_entries")
+}
+
+/// One Publish of the marketing site: the content it was built from and how
+/// the build went. The newest `live` row is what pratibha.tech shows.
+model SitePublish {
+  id          String    @id @default(cuid())
+  /// building | live | failed
+  status      String
+  content     Json
+  changes     Int       @default(0)
+  log         String?
+  startedBy   String?   @map("started_by")
+  startedAt   DateTime  @default(now()) @map("started_at")
+  finishedAt  DateTime? @map("finished_at")
+
+  @@index([startedAt])
+  @@map("site_publishes")
+}

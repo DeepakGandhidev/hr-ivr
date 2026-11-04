@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+#
+# Build pratibha.tech from a content file and put it live.
+#
+#   deploy/website-publish.sh /path/to/content.json
+#
+# Run by the admin panel's Publish button (SITE_PUBLISH_SCRIPT points here).
+# The site's source lives in SITE_SRC (a copy of sparsh160/pratibha); the build
+# reads the content through SITE_CONTENT_FILE and the static output is swapped
+# into SITE_TARGET, the folder nginx serves. The swap is rsync's delayed one:
+# visitors see the old site until every new file is in place, and a failed
+# build changes nothing.
+set -euo pipefail
+
+CONTENT=${1:?usage: website-publish.sh <content.json>}
+SRC=${SITE_SRC:-/var/agents/pratibha-site-src}
+TARGET=${SITE_TARGET:-/var/agents/pratibha-site}
+OWNER=${SITE_OWNER:-deploy:deploy}
+
+test -f "$CONTENT" || { echo "Content file not found: $CONTENT"; exit 1; }
+test -d "$SRC" || { echo "Site source not found at $SRC"; exit 1; }
+CONTENT=$(cd "$(dirname "$CONTENT")" && pwd)/$(basename "$CONTENT")
+
+# One build at a time, even if two publishes slip past the panel's own check.
+exec 9>/tmp/pratibha-website-build.lock
+flock -w 600 9 || { echo "Another website build is still running."; exit 1; }
+
+cd "$SRC"
+echo "Building pratibha.tech from $(basename "$CONTENT")"
+
+# Reinstall only when the lockfile changed since the last install.
+if [ ! -f node_modules/.publish-stamp ] || [ package-lock.json -nt node_modules/.publish-stamp ]; then
+  echo "Installing dependencies"
+  npm ci --no-audit --no-fund
+  touch node_modules/.publish-stamp
+fi
+
+rm -rf .next out
+SITE_CONTENT_FILE="$CONTENT" NEXT_TELEMETRY_DISABLED=1 npm run build 2>&1 | tail -40
+
+for f in out/index.html out/sitemap.xml out/robots.txt; do
+  test -s "$f" || { echo "Build output is missing $f; the site was not changed."; exit 1; }
+done
+
+echo "Swapping the new build in"
+rsync -rlpc --delete-delay --delay-updates --chmod=D755,F644 --chown="$OWNER" out/ "$TARGET/"
+
+# Keep the content each live build came from, newest 30.
+mkdir -p "$SRC/.published"
+cp "$CONTENT" "$SRC/.published/"
+ls -1t "$SRC"/.published/*.json 2>/dev/null | tail -n +31 | xargs -r rm -f
+
+code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 15 https://pratibha.tech/ || true)
+echo "Live. Homepage answers $code."

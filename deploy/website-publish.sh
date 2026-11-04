@@ -22,8 +22,10 @@ test -d "$SRC" || { echo "Site source not found at $SRC"; exit 1; }
 CONTENT=$(cd "$(dirname "$CONTENT")" && pwd)/$(basename "$CONTENT")
 
 # One build at a time, even if two publishes slip past the panel's own check.
-exec 9>/tmp/pratibha-website-build.lock
-flock -w 600 9 || { echo "Another website build is still running."; exit 1; }
+if command -v flock >/dev/null; then
+  exec 9>/tmp/pratibha-website-build.lock
+  flock -w 600 9 || { echo "Another website build is still running."; exit 1; }
+fi
 
 cd "$SRC"
 echo "Building pratibha.tech from $(basename "$CONTENT")"
@@ -43,7 +45,11 @@ for f in out/index.html out/sitemap.xml out/robots.txt; do
 done
 
 echo "Swapping the new build in"
-rsync -rlpc --delete-delay --delay-updates --chmod=D755,F644 --chown="$OWNER" out/ "$TARGET/"
+# Files stay owned by the deploy user, as the CI upload leaves them (root only).
+CHOWN=()
+[ "$(id -u)" = 0 ] && CHOWN=(--chown="$OWNER")
+mkdir -p "$TARGET"
+rsync -rlpc --delete-delay --delay-updates --chmod=D755,F644 ${CHOWN[@]+"${CHOWN[@]}"} out/ "$TARGET/"
 
 # Keep the content each live build came from, newest 30.
 mkdir -p "$SRC/.published"

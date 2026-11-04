@@ -179,6 +179,12 @@ export interface OutgoingWhatsApp {
   tenantId?: string | null;
   /** Send at most once per key (e.g. `wa_report_ready:<call>:<user>`). */
   dedupeKey?: string;
+  /**
+   * Send another kind's template (its name, language and value count) while
+   * logging and switching this one as `kind`: the admin panel's test uses it
+   * to try a real template without it counting as, say, an interview invite.
+   */
+  templateOf?: string;
 }
 
 export type WhatsAppStatus = 'sent' | 'failed' | 'skipped' | 'duplicate';
@@ -232,7 +238,8 @@ function isUniqueViolation(err: unknown): boolean {
 export async function deliverWhatsApp(db: WhatsAppDb, message: OutgoingWhatsApp): Promise<WhatsAppDelivery> {
   try {
     const to = e164(message.to);
-    const { name: template, language } = templateFor(message.kind);
+    const source = message.templateOf ?? message.kind;
+    const { name: template, language } = templateFor(source);
     const base = { kind: message.kind, tenantId: message.tenantId ?? null, toPhone: to, template };
 
     if (toWhatsAppNumber(to).length < 8) {
@@ -267,7 +274,7 @@ export async function deliverWhatsApp(db: WhatsAppDb, message: OutgoingWhatsApp)
 
     // A template filled with the wrong number of values is refused by Meta
     // after a round trip; catching it here gives a clearer reason.
-    const expected = WHATSAPP_KINDS_BY_KEY[message.kind]?.vars.length;
+    const expected = WHATSAPP_KINDS_BY_KEY[source]?.vars.length;
     if (expected !== undefined && message.params.length !== expected) {
       const error = `Expected ${expected} values for ${template}, got ${message.params.length}`;
       await finish({ status: 'failed', error });

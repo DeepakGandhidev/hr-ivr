@@ -6,12 +6,13 @@ import { sendWhatsAppTest } from "@/lib/whatsapp-admin";
 
 export const runtime = "nodejs";
 
-const body = z.object({ phone: z.string().trim().min(1).max(40) });
+const body = z.object({ phone: z.string().trim().min(1).max(40), kind: z.string().trim().max(60).optional() });
 
-/** Send Meta's hello_world template to the number typed in. */
+/** Send one template, with sample values, to the number typed in. */
 export async function POST(request: NextRequest) {
   return handle(request, async () => {
     await requireAdmin("settings.edit");
-    return sendWhatsAppTest((await parseBody(request, body)).phone);
+    const { phone, kind } = await parseBody(request, body);
+    return sendWhatsAppTest(phone, kind);
   });
 }

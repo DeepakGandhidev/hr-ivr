@@ -11,7 +11,7 @@ const { saveSettings } = vi.hoisted(() => ({ saveSettings: vi.fn(async (..._args
 vi.mock("@/lib/settings-admin", () => ({ saveSettings }));
 vi.mock("@/lib/db", () => ({ db: {} }));
 
-import { connectWhatsApp, normaliseTestNumber, templateRows, type MetaTemplate } from "@/lib/whatsapp-admin";
+import { connectWhatsApp, normaliseTestNumber, sampleValues, templateRows, type MetaTemplate } from "@/lib/whatsapp-admin";
 
 const owner = { id: "a1", name: "Deepak", email: "d@pratibha.tech", role: "owner" } as AdminUser;
 const input = { phoneNumberId: "106540352242922", wabaId: "102290129340398", token: "EAAG-bad", appSecret: "s".repeat(32) };
@@ -100,5 +100,15 @@ describe("the test number", () => {
     expect(normaliseTestNumber("098765 43210")).toBe("+919876543210");
     expect(normaliseTestNumber("+44 7700 900123")).toBe("+447700900123");
     expect(normaliseTestNumber("12345")).toBeNull();
+  });
+});
+
+describe("the test message", () => {
+  it("has a sample for every value of every template, so a test never sends a placeholder", () => {
+    for (const kind of WHATSAPP_KINDS) {
+      const values = sampleValues(kind);
+      expect(values).toHaveLength(kind.vars.length);
+      expect(values).not.toContain("Sample");
+    }
   });
 });

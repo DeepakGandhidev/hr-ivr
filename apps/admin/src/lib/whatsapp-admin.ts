@@ -169,13 +169,47 @@ export function normaliseTestNumber(raw: string): string | null {
   return null;
 }
 
-export async function sendWhatsAppTest(phone: string) {
+/** What a test fills each value with, by the catalogue's name for it. */
+const SAMPLE_VALUES: Record<string, string> = {
+  "Candidate name": "Asha Verma",
+  "Job title": "Sales Executive",
+  Company: "Pratibha Test",
+  "Interview phone number": "+91 98765 43210",
+  "Reference code": "TEST-1234",
+  Score: "82/100",
+  "Overall score": "78/100",
+  "Profile link": "https://pratibha.tech",
+  "Report link": "https://pratibha.tech",
+  "Subscription link": "https://pratibha.tech",
+  "Minutes used": "450",
+  "Minutes allowed": "500",
+};
+
+export function sampleValues(kind: WhatsAppKind): string[] {
+  return kind.vars.map((v) => SAMPLE_VALUES[v] ?? "Sample");
+}
+
+/**
+ * Send one message's template, filled with sample values, to the number typed
+ * in. Logged as a test, so it is never counted as a real invite or alert, and
+ * sent even when that message is switched off. `kind` "test" is Meta's
+ * hello_world, which only some business accounts have.
+ */
+export async function sendWhatsAppTest(phone: string, kindKey = "test") {
   const to = normaliseTestNumber(phone);
   if (!to) throw badRequest("Enter a mobile number: 10 digits for India, or with its country code.");
+  const kind = WHATSAPP_KINDS.find((k) => k.key === kindKey);
+  if (!kind) throw badRequest("Pick one of the templates listed on this page.");
   if (!whatsappConfig()) throw badRequest("WhatsApp is not connected yet.");
-  const result = await deliverWhatsApp(db as unknown as WhatsAppDb, { kind: "test", to, params: [] });
-  if (!result.ok) throw badRequest(`The test message failed: ${result.error ?? "unknown error"}`);
-  return { message: `Meta accepted the test for ${to}. It should arrive within a minute; its delivery shows in the log below.` };
+  const { name } = templateFor(kind.key);
+  const result = await deliverWhatsApp(db as unknown as WhatsAppDb, {
+    kind: "test",
+    to,
+    params: sampleValues(kind),
+    ...(kind.key === "test" ? {} : { templateOf: kind.key }),
+  });
+  if (!result.ok) throw badRequest(`The test of ${name} failed: ${result.error ?? "unknown error"}`);
+  return { message: `Meta accepted the test of ${name} for ${to}. It should arrive within a minute; its delivery shows in the log below.` };
 }
 
 export async function disconnectWhatsApp(admin: AdminUser) {

@@ -189,6 +189,20 @@ describe("deliverWhatsApp", () => {
     expect(JSON.parse(fetchMock.mock.calls[0][1].body).template).toMatchObject({ name: "acme_invite_v2", language: { code: "en_GB" } });
   });
 
+  it("sends another kind's template as a test, logged as the test and past that kind's switch", async () => {
+    await connected({ "whatsapp.template.candidate_invite": "candidate_shortlisted_phone_interview", "whatsapp.send.candidate_invite": false });
+    fetchMock.mockResolvedValueOnce(metaOk("wamid.t"));
+    const { db, rows } = fakeDb();
+    const result = await deliverWhatsApp(db, { kind: "test", to: "+919876543210", params: invite, templateOf: "candidate_invite" });
+    expect(result).toEqual({ ok: true, status: "sent", wamid: "wamid.t" });
+    const sent = JSON.parse(fetchMock.mock.calls[0][1].body).template;
+    expect(sent).toMatchObject({ name: "candidate_shortlisted_phone_interview", language: { code: "en" } });
+    expect(sent.components[0].parameters).toHaveLength(5);
+    expect(rows[0]).toMatchObject({ kind: "test", template: "candidate_shortlisted_phone_interview", status: "sent" });
+    // The value count is the borrowed template's, not the test's (none).
+    expect((await deliverWhatsApp(db, { kind: "test", to: "+919876543210", params: [], templateOf: "candidate_invite" })).error).toMatch(/Expected 5 values/);
+  });
+
   it("sends once per dedupe key, however often it is triggered", async () => {
     await connected();
     fetchMock.mockResolvedValue(metaOk());

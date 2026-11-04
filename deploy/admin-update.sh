@@ -29,6 +29,8 @@ chmod +x deploy/*.sh
 mkdir -p /var/agents/pratibha-uploads
 npm run db:generate >/dev/null
 (cd packages/prisma && npx prisma migrate deploy | tail -1)
+# The admin panel imports packages/shared from its built dist/.
+npm run build -w packages/shared >/dev/null
 npm run build -w apps/admin 2>&1 | grep -E 'Compiled|rror' || true
 test -f apps/admin/.next/BUILD_ID || { echo "Admin build failed; the running panel was not restarted."; exit 1; }
 pm2 restart pratibha-admin --update-env >/dev/null && pm2 save >/dev/null

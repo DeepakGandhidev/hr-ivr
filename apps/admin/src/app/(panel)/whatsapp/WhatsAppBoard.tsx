@@ -87,6 +87,9 @@ export function WhatsAppBoard({
   const [token, setToken] = useState("");
   const [appSecret, setAppSecret] = useState("");
   const [testPhone, setTestPhone] = useState("");
+  // Templates a test can use: approved by Meta with the right number of values.
+  const testable = templates.filter((t) => t.state === "APPROVED" && !t.problem);
+  const [testKind, setTestKind] = useState(testable.find((t) => !t.required)?.key ?? testable[0]?.key ?? "test");
   const [busy, setBusy] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
   const labelOf = Object.fromEntries(templates.map((t) => [t.key, t.label]));
@@ -264,16 +267,29 @@ export function WhatsAppBoard({
             style={{ gap: 8, alignItems: "flex-end" }}
             onSubmit={(e) => {
               e.preventDefault();
-              void run("test", "/api/whatsapp/test", { phone: testPhone });
+              void run("test", "/api/whatsapp/test", { phone: testPhone, kind: testKind });
             }}
           >
             <div className="field" style={{ maxWidth: 260 }}>
               <label className="label" htmlFor="wa-test">Mobile number</label>
               <input id="wa-test" className="input" type="tel" value={testPhone} onChange={(e) => setTestPhone(e.target.value)} placeholder="98765 43210" required />
             </div>
-            <button className="btn md" type="submit" disabled={busy !== null}>{busy === "test" ? "Sending…" : "Send hello_world"}</button>
+            <div className="field" style={{ maxWidth: 360 }}>
+              <label className="label" htmlFor="wa-test-kind">Template</label>
+              <select id="wa-test-kind" className="input" value={testKind} onChange={(e) => setTestKind(e.target.value)}>
+                {(testable.length ? testable : templates.filter((t) => t.required)).map((t) => (
+                  <option key={t.key} value={t.key}>
+                    {t.label} ({t.name})
+                  </option>
+                ))}
+              </select>
+            </div>
+            <button className="btn md" type="submit" disabled={busy !== null}>{busy === "test" ? "Sending…" : "Send test"}</button>
           </form>
-          <div className="hint">Sends Meta&apos;s built-in hello_world template. Until the number is live, Meta only delivers to numbers added as test recipients.</div>
+          <div className="hint">
+            Sends the chosen template filled with sample values (Asha Verma, Sales Executive, Pratibha Test…). It is logged as a test, never as a real
+            invite or alert. Until the number is live, Meta only delivers to numbers added as test recipients.
+          </div>
         </div>
       )}
 

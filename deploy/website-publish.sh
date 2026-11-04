@@ -37,8 +37,18 @@ if [ ! -f node_modules/.publish-stamp ] || [ package-lock.json -nt node_modules/
   touch node_modules/.publish-stamp
 fi
 
-rm -rf .next out
-SITE_CONTENT_FILE="$CONTENT" NEXT_TELEMETRY_DISABLED=1 npm run build 2>&1 | tail -40
+# The build downloads Google Fonts and that fetch fails now and then: try 3 times.
+built=0
+for attempt in 1 2 3; do
+  rm -rf .next out
+  if SITE_CONTENT_FILE="$CONTENT" NEXT_TELEMETRY_DISABLED=1 npm run build > /tmp/pratibha-website-build.log 2>&1; then
+    built=1; break
+  fi
+  echo "Build attempt $attempt failed:"; tail -25 /tmp/pratibha-website-build.log
+  sleep 5
+done
+[ "$built" = 1 ] || { echo "The build failed 3 times; the site was not changed."; exit 1; }
+tail -15 /tmp/pratibha-website-build.log
 
 for f in out/index.html out/sitemap.xml out/robots.txt; do
   test -s "$f" || { echo "Build output is missing $f; the site was not changed."; exit 1; }

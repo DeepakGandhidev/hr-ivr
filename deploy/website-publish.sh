@@ -30,11 +30,14 @@ fi
 cd "$SRC"
 echo "Building pratibha.tech from $(basename "$CONTENT")"
 
-# Reinstall only when the lockfile changed since the last install.
-if [ ! -f node_modules/.publish-stamp ] || [ package-lock.json -nt node_modules/.publish-stamp ]; then
+# Reinstall only when the lockfile changed since the last install. The build
+# needs devDependencies (Tailwind, TypeScript): --include=dev, because this runs
+# with NODE_ENV=production, which would otherwise leave them out.
+STAMP=node_modules/.publish-stamp-dev
+if [ ! -f "$STAMP" ] || [ package-lock.json -nt "$STAMP" ]; then
   echo "Installing dependencies"
-  npm ci --no-audit --no-fund
-  touch node_modules/.publish-stamp
+  npm ci --include=dev --no-audit --no-fund
+  touch "$STAMP"
 fi
 
 # The build downloads Google Fonts and that fetch fails now and then: try 3 times.

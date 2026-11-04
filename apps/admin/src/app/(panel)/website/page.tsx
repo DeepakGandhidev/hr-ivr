@@ -3,7 +3,8 @@ import { requireAdminPage } from "@/lib/auth/session";
 import { can, refusalReason } from "@/lib/auth/roles";
 import { websiteOverview } from "@/lib/website/store";
 import { PAGE_LABELS } from "@/lib/website/schema";
-import { CompanySection, FaqSection, PagesSection, PostsSection, PublishBar, TestimonialsSection } from "./WebsiteBoard";
+import { listUploads } from "@/lib/website/uploads";
+import { CompanySection, FaqSection, ImagesSection, PagesSection, PostsSection, PublishBar, TestimonialsSection } from "./WebsiteBoard";
 
 export const dynamic = "force-dynamic";
 
@@ -15,6 +16,7 @@ const TABS = [
   { id: "testimonials", label: "Testimonials" },
   { id: "faq", label: "FAQ" },
   { id: "company", label: "Company and legal" },
+  { id: "images", label: "Images" },
 ] as const;
 type TabId = (typeof TABS)[number]["id"];
 
@@ -28,7 +30,7 @@ export default async function WebsitePage({ searchParams }: { searchParams: { ta
     [...data.pages, ...(data.company ? [data.company] : []), ...data.testimonials, ...data.faq, ...data.posts].filter(
       (e) => kinds.includes(e.kind) && e.changed
     ).length;
-  const tabKinds: Record<TabId, string[]> = { seo: ["page"], blog: ["post"], testimonials: ["testimonial"], faq: ["faq"], company: ["company"] };
+  const tabKinds: Record<TabId, string[]> = { seo: ["page"], blog: ["post"], testimonials: ["testimonial"], faq: ["faq"], company: ["company"], images: [] };
 
   return (
     <>
@@ -71,6 +73,7 @@ export default async function WebsitePage({ searchParams }: { searchParams: { ta
         {tab === "testimonials" && <TestimonialsSection items={data.testimonials} canEdit={canEdit} />}
         {tab === "faq" && <FaqSection items={data.faq} canEdit={canEdit} />}
         {tab === "company" && <CompanySection company={data.company} canEdit={canEdit} />}
+        {tab === "images" && <ImagesSection images={listUploads()} canEdit={canEdit} />}
       </div>
     </>
   );

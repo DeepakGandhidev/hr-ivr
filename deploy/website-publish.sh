@@ -16,6 +16,8 @@ CONTENT=${1:?usage: website-publish.sh <content.json>}
 SRC=${SITE_SRC:-/var/agents/pratibha-site-src}
 TARGET=${SITE_TARGET:-/var/agents/pratibha-site}
 OWNER=${SITE_OWNER:-deploy:deploy}
+# Images uploaded in the admin panel; served from the site as /uploads/<name>.
+UPLOADS=${SITE_UPLOADS_DIR:-/var/agents/pratibha-uploads}
 
 test -f "$CONTENT" || { echo "Content file not found: $CONTENT"; exit 1; }
 test -d "$SRC" || { echo "Site source not found at $SRC"; exit 1; }
@@ -56,6 +58,12 @@ tail -15 /tmp/pratibha-website-build.log
 for f in out/index.html out/sitemap.xml out/robots.txt; do
   test -s "$f" || { echo "Build output is missing $f; the site was not changed."; exit 1; }
 done
+
+if [ -d "$UPLOADS" ]; then
+  mkdir -p out/uploads
+  cp -p "$UPLOADS"/* out/uploads/ 2>/dev/null || true
+  echo "Included $(ls -1 out/uploads | wc -l | tr -d ' ') uploaded images"
+fi
 
 echo "Swapping the new build in"
 # Files stay owned by the deploy user, as the CI upload leaves them (root only).

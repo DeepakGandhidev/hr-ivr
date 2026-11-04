@@ -76,8 +76,14 @@ ADMIN_DB=$(grep -E '^ADMIN_APP_DATABASE_URL=' .env.local | tail -1 | cut -d= -f2
 ADMIN_APP_DATABASE_URL="$ADMIN_DB" node scripts/import-website-content.mjs "$SITE_SRC/src/content/defaults.json"
 REMOTE
 
-say "6/6  Build pratibha.tech on the server from that content"
-ssh "$HOST_SSH" "env -i PATH=/usr/local/bin:/usr/bin:/bin HOME=/root NODE_ENV=production bash $APP_DIR/deploy/website-publish.sh $SITE_SRC/src/content/defaults.json"
+say "6/6  Build pratibha.tech on the server (last published content; the defaults only before the first publish)"
+ssh "$HOST_SSH" bash -s -- "$APP_DIR" "$SITE_SRC" <<'REMOTE'
+set -euo pipefail
+APP_DIR=$1; SITE_SRC=$2
+latest=$(ls -1t "$SITE_SRC"/.published/*.json 2>/dev/null | head -1 || true)
+content=${latest:-$SITE_SRC/src/content/defaults.json}
+env -i PATH=/usr/local/bin:/usr/bin:/bin HOME=/root NODE_ENV=production bash "$APP_DIR/deploy/website-publish.sh" "$content"
+REMOTE
 
 say "Checks"
 for p in / /about /pricing /blog /privacy /robots.txt /sitemap.xml; do

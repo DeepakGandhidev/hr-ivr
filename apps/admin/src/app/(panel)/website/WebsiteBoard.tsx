@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { api } from "@/lib/client";
 import { useToast } from "@/components/ui";
@@ -15,7 +15,7 @@ type Kind = "page" | "company" | "testimonial" | "faq" | "post";
 type FieldSpec = {
   name: string;
   label: string;
-  type?: "text" | "textarea" | "checkbox" | "select" | "markdown";
+  type?: "text" | "textarea" | "checkbox" | "select" | "markdown" | "image";
   /** Recommended length: the counter turns amber past it (not a hard limit). */
   max?: number;
   rows?: number;
@@ -65,6 +65,149 @@ function StateChips({ entry }: { entry: Pick<EntryView<unknown>, "isNew" | "remo
   return <span className="chip sm chip-green">Live</span>;
 }
 
+/* ------------------------------------------------------------------ */
+/* Images                                                              */
+/* ------------------------------------------------------------------ */
+
+const MAX_BYTES = 900_000; // under the admin host's 1 MB upload limit
+const MAX_EDGE = 1600;
+
+/** Shrink to at most 1600 px on the long edge and re-encode (WebP, else JPEG) until it fits. */
+async function prepareImage(file: File): Promise<Blob> {
+  if (!/^image\/(png|jpeg|webp)$/.test(file.type)) throw new Error("Use a PNG, JPG or WebP image.");
+  const bitmap = await createImageBitmap(file);
+  const scale = Math.min(1, MAX_EDGE / Math.max(bitmap.width, bitmap.height));
+  if (scale === 1 && file.size <= MAX_BYTES) return file;
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(bitmap.width * scale);
+  canvas.height = Math.round(bitmap.height * scale);
+  canvas.getContext("2d")!.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  const encode = (type: string, q: number) => new Promise<Blob | null>((res) => canvas.toBlob(res, type, q));
+  for (const q of [0.86, 0.76, 0.66, 0.55, 0.45]) {
+    let blob = await encode("image/webp", q);
+    // Browsers that cannot write WebP hand back a PNG; use JPEG there.
+    if (!blob || blob.type !== "image/webp") blob = await encode("image/jpeg", q);
+    if (blob && blob.size <= MAX_BYTES) return blob;
+  }
+  throw new Error("This image is too large even after shrinking it. Try a smaller one.");
+}
+
+async function uploadImage(file: File): Promise<string> {
+  const blob = await prepareImage(file);
+  const res = await fetch("/api/website/upload", { method: "POST", headers: { "Content-Type": blob.type }, body: blob });
+  const data = await res.json().catch(() => ({}));
+  if (res.status === 401) {
+    window.location.href = "/sign-in?expired=1";
+    throw new Error("Your session has ended.");
+  }
+  if (!res.ok) throw new Error(data?.message ?? "The upload failed.");
+  return data.path as string;
+}
+
+/** Where the panel can show an image from: its own copy for uploads not yet published. */
+function previewSrc(v: string) {
+  if (v.startsWith("/uploads/")) return `/api/website/upload?file=${encodeURIComponent(v.slice("/uploads/".length))}`;
+  if (v.startsWith("/")) return `https://pratibha.tech${v}`;
+  return v;
+}
+
+function ImageField({ id, label, hint, value, disabled, onChange }: { id: string; label: string; hint?: string; value: string; disabled: boolean; onChange: (v: string) => void }) {
+  const input = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  async function pick(file?: File) {
+    if (!file) return;
+    setBusy(true);
+    setError(null);
+    try {
+      onChange(await uploadImage(file));
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+      if (input.current) input.current.value = "";
+    }
+  }
+  return (
+    <div className="field">
+      <label className="label" htmlFor={id}>{label}</label>
+      <div style={{ display: "flex", gap: 12, alignItems: "flex-start" }}>
+        <div
+          style={{ width: 120, height: 80, borderRadius: 10, border: "1px solid var(--line-soft)", background: "#f6f5f1", overflow: "hidden", flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center" }}
+        >
+          {value ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={previewSrc(value)} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+          ) : (
+            <span className="hint">No image</span>
+          )}
+        </div>
+        <div style={{ display: "flex", flexDirection: "column", gap: 8, flexGrow: 1 }}>
+          <div className="toolbar">
+            <button className="btn sm" type="button" disabled={disabled || busy} onClick={() => input.current?.click()}>
+              {busy ? "Uploading…" : value ? "Replace image" : "Upload image"}
+            </button>
+            {value && (
+              <button className="btn sm" type="button" disabled={disabled || busy} onClick={() => onChange("")}>Remove</button>
+            )}
+          </div>
+          <input id={id} className="input" value={value} disabled={disabled} placeholder="…or paste an https:// address" onChange={(e) => onChange(e.target.value)} />
+        </div>
+      </div>
+      <input ref={input} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={(e) => pick(e.target.files?.[0])} />
+      {error && <span className="error-text">{error}</span>}
+      {hint && <span className="hint">{hint}</span>}
+    </div>
+  );
+}
+
+/** The article editor, with an Insert image button that puts Markdown at the cursor. */
+function MarkdownField({ id, rows, value, disabled, onChange }: { id: string; rows?: number; value: string; disabled: boolean; onChange: (v: string) => void }) {
+  const area = useRef<HTMLTextAreaElement>(null);
+  const input = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  async function insert(file?: File) {
+    if (!file) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const path = await uploadImage(file);
+      const alt = file.name.replace(/\.[^.]+$/, "").replace(/[-_]+/g, " ").replace(/[\[\]]/g, "").trim() || "Image";
+      const at = area.current?.selectionStart ?? value.length;
+      const snippet = `\n\n![${alt}](${path})\n\n`;
+      onChange(value.slice(0, at) + snippet + value.slice(at));
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+      if (input.current) input.current.value = "";
+    }
+  }
+  return (
+    <>
+      <div className="toolbar">
+        <button className="btn sm" type="button" disabled={disabled || busy} onClick={() => input.current?.click()}>
+          {busy ? "Uploading…" : "Insert image"}
+        </button>
+        <span className="hint">Goes in where the cursor is. Edit the text in [ ] to describe the image.</span>
+      </div>
+      <textarea
+        ref={area}
+        id={id}
+        className="textarea"
+        rows={rows ?? 12}
+        value={value ?? ""}
+        disabled={disabled}
+        style={{ fontFamily: "ui-monospace, Menlo, monospace", fontSize: 13 }}
+        onChange={(e) => onChange(e.target.value)}
+      />
+      <input ref={input} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={(e) => insert(e.target.files?.[0])} />
+      {error && <span className="error-text">{error}</span>}
+    </>
+  );
+}
+
 function Fields({ fields, value, onChange, disabled }: { fields: FieldSpec[]; value: any; onChange: (v: any) => void; disabled: boolean }) {
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
@@ -76,6 +219,11 @@ function Fields({ fields, value, onChange, disabled }: { fields: FieldSpec[]; va
             {v.length}/{f.max}{v.length > f.max ? " · may be cut off in search results" : ""}
           </span>
         ) : null;
+        if (f.type === "image") {
+          return (
+            <ImageField key={f.name} id={id} label={f.label} hint={f.hint} value={v ?? ""} disabled={disabled} onChange={(nv) => onChange(setPath(value, f.name, nv))} />
+          );
+        }
         if (f.type === "checkbox") {
           return (
             <label key={f.name} style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 13.5 }}>
@@ -97,7 +245,9 @@ function Fields({ fields, value, onChange, disabled }: { fields: FieldSpec[]; va
                   <option key={o.value} value={o.value}>{o.label}</option>
                 ))}
               </select>
-            ) : f.type === "textarea" || f.type === "markdown" ? (
+            ) : f.type === "markdown" ? (
+              <MarkdownField id={id} rows={f.rows} value={v ?? ""} disabled={disabled} onChange={(nv) => onChange(setPath(value, f.name, nv))} />
+            ) : f.type === "textarea" ? (
               <textarea
                 id={id}
                 className="textarea"
@@ -105,7 +255,6 @@ function Fields({ fields, value, onChange, disabled }: { fields: FieldSpec[]; va
                 value={v ?? ""}
                 disabled={disabled}
                 placeholder={f.placeholder}
-                style={f.type === "markdown" ? { fontFamily: "ui-monospace, Menlo, monospace", fontSize: 13 } : undefined}
                 onChange={(e) => onChange(setPath(value, f.name, e.target.value))}
               />
             ) : (
@@ -334,7 +483,7 @@ export function PublishBar({
 const PAGE_FIELDS: FieldSpec[] = [
   { name: "title", label: "Title", max: 60, hint: "Shown in Google and the browser tab. Pages other than Home get \" | Pratibha\" added." },
   { name: "description", label: "Meta description", type: "textarea", rows: 2, max: 160, hint: "The snippet under the title in search results, and the text on link previews." },
-  { name: "ogImage", label: "Share image (optional)", placeholder: "https://… or /images/…", hint: "Image for WhatsApp, LinkedIn and X previews. 1200×630 works best." },
+  { name: "ogImage", label: "Share image (optional)", type: "image", hint: "Image for WhatsApp, LinkedIn and X previews. 1200×630 works best." },
   { name: "inSitemap", label: "Let search engines index this page", type: "checkbox", hint: "Off adds noindex and leaves it out of the sitemap." },
 ];
 
@@ -388,7 +537,7 @@ const TESTIMONIAL_FIELDS: FieldSpec[] = [
   { name: "quote", label: "Quote", type: "textarea", rows: 4, max: 600 },
   { name: "name", label: "Name" },
   { name: "role", label: "Role and company", placeholder: "Founder, Linkfit" },
-  { name: "photo", label: "Photo URL (optional)", placeholder: "https://…" },
+  { name: "photo", label: "Photo (optional)", type: "image", hint: "A square photo works best." },
 ];
 
 export function TestimonialsSection({ items, canEdit }: { items: EntryView<any>[]; canEdit: boolean }) {
@@ -446,8 +595,8 @@ const POST_FIELDS: FieldSpec[] = [
   { name: "category", label: "Category", placeholder: "Guides" },
   { name: "readTime", label: "Read time", placeholder: "8 min read" },
   { name: "author", label: "Author (optional)" },
-  { name: "image", label: "Cover image URL (optional)", placeholder: "https://…" },
-  { name: "body", label: "Article (Markdown)", type: "markdown", rows: 18, hint: "## for headings, **bold**, [link](https://…), - for lists, blank line between paragraphs." },
+  { name: "image", label: "Cover image (optional)", type: "image", hint: "Shown on the blog card and at the top of the article. Landscape, about 1600×900." },
+  { name: "body", label: "Article (Markdown)", type: "markdown", rows: 18, hint: "## for headings, **bold**, [link](https://…), - for lists, blank line between paragraphs. Insert image adds a picture." },
   { name: "seoTitle", label: "SEO title (optional)", max: 60, hint: "Defaults to the title." },
   { name: "seoDescription", label: "SEO description (optional)", type: "textarea", rows: 2, max: 160, hint: "Defaults to the excerpt." },
 ];
@@ -530,6 +679,73 @@ export function PostsSection({ posts, canEdit, siteUrl }: { posts: EntryView<any
           )}
         />
       ))}
+    </div>
+  );
+}
+
+export function ImagesSection({ images, canEdit }: { images: { path: string; bytes: number; at: string }[]; canEdit: boolean }) {
+  const router = useRouter();
+  const input = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [copied, setCopied] = useState<string | null>(null);
+  async function upload(files: FileList | null) {
+    if (!files?.length) return;
+    setBusy(true);
+    setError(null);
+    try {
+      for (const f of Array.from(files)) await uploadImage(f);
+      router.refresh();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+      if (input.current) input.current.value = "";
+    }
+  }
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+      <div className="toolbar">
+        <div className="grow hint">
+          Every image uploaded for the website. Use the address in a post, a page&apos;s share image or anywhere an image is asked for. Images go live with the next Publish.
+        </div>
+        {canEdit && (
+          <button className="btn btn-primary md" type="button" disabled={busy} onClick={() => input.current?.click()}>
+            {busy ? "Uploading…" : "Upload images"}
+          </button>
+        )}
+        <input ref={input} type="file" accept="image/png,image/jpeg,image/webp" multiple hidden onChange={(e) => upload(e.target.files)} />
+      </div>
+      {error && <div className="notice notice-error">{error}</div>}
+      {images.length === 0 ? (
+        <div className="card empty"><strong>No images yet</strong>Upload one here, or from any image field.</div>
+      ) : (
+        <div className="grid-4">
+          {images.map((img) => (
+            <div key={img.path} className="card" style={{ overflow: "hidden" }}>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={previewSrc(img.path)} alt="" style={{ width: "100%", height: 120, objectFit: "cover", display: "block" }} />
+              <div style={{ padding: "8px 10px", display: "flex", flexDirection: "column", gap: 6 }}>
+                <code className="mono" style={{ fontSize: 11, wordBreak: "break-all" }}>{img.path}</code>
+                <div className="toolbar">
+                  <span className="hint grow">{Math.round(img.bytes / 1024)} KB</span>
+                  <button
+                    className="btn sm"
+                    type="button"
+                    onClick={async () => {
+                      await navigator.clipboard.writeText(img.path).catch(() => {});
+                      setCopied(img.path);
+                      setTimeout(() => setCopied(null), 1500);
+                    }}
+                  >
+                    {copied === img.path ? "Copied" : "Copy address"}
+                  </button>
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

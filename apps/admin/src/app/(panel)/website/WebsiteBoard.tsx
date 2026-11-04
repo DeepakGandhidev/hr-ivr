@@ -16,6 +16,7 @@ type FieldSpec = {
   name: string;
   label: string;
   type?: "text" | "textarea" | "checkbox" | "select" | "markdown";
+  /** Recommended length: the counter turns amber past it (not a hard limit). */
   max?: number;
   rows?: number;
   hint?: string;
@@ -71,8 +72,8 @@ function Fields({ fields, value, onChange, disabled }: { fields: FieldSpec[]; va
         const v = getPath(value, f.name);
         const id = `f-${f.name}`;
         const count = typeof v === "string" && f.max ? (
-          <span className="hint" style={{ color: v.length > f.max ? "var(--red)" : undefined }}>
-            {v.length}/{f.max}
+          <span className="hint" style={{ color: v.length > f.max ? "var(--amber-ink)" : undefined }}>
+            {v.length}/{f.max}{v.length > f.max ? " · may be cut off in search results" : ""}
           </span>
         ) : null;
         if (f.type === "checkbox") {
@@ -331,8 +332,8 @@ export function PublishBar({
 /* ------------------------------------------------------------------ */
 
 const PAGE_FIELDS: FieldSpec[] = [
-  { name: "title", label: "Title", max: 70, hint: "Shown in Google and the browser tab. Pages other than Home get \" | Pratibha\" added." },
-  { name: "description", label: "Meta description", type: "textarea", rows: 2, max: 170, hint: "The snippet under the title in search results, and the text on link previews." },
+  { name: "title", label: "Title", max: 60, hint: "Shown in Google and the browser tab. Pages other than Home get \" | Pratibha\" added." },
+  { name: "description", label: "Meta description", type: "textarea", rows: 2, max: 160, hint: "The snippet under the title in search results, and the text on link previews." },
   { name: "ogImage", label: "Share image (optional)", placeholder: "https://… or /images/…", hint: "Image for WhatsApp, LinkedIn and X previews. 1200×630 works best." },
   { name: "inSitemap", label: "Let search engines index this page", type: "checkbox", hint: "Off adds noindex and leaves it out of the sitemap." },
 ];
@@ -447,8 +448,8 @@ const POST_FIELDS: FieldSpec[] = [
   { name: "author", label: "Author (optional)" },
   { name: "image", label: "Cover image URL (optional)", placeholder: "https://…" },
   { name: "body", label: "Article (Markdown)", type: "markdown", rows: 18, hint: "## for headings, **bold**, [link](https://…), - for lists, blank line between paragraphs." },
-  { name: "seoTitle", label: "SEO title (optional)", max: 70, hint: "Defaults to the title." },
-  { name: "seoDescription", label: "SEO description (optional)", type: "textarea", rows: 2, max: 170, hint: "Defaults to the excerpt." },
+  { name: "seoTitle", label: "SEO title (optional)", max: 60, hint: "Defaults to the title." },
+  { name: "seoDescription", label: "SEO description (optional)", type: "textarea", rows: 2, max: 160, hint: "Defaults to the excerpt." },
 ];
 
 const slugify = (s: string) =>

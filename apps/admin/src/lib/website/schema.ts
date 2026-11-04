@@ -52,9 +52,11 @@ const optionalUrl = z
   .optional()
   .transform((v) => (v ? v : undefined));
 
+// Search engines cut titles near 60 characters and descriptions near 160; the
+// form warns past those. These caps only stop runaway text.
 export const pageSchema = z.object({
-  title: text("Title", 70),
-  description: text("Description", 170),
+  title: text("Title", 120),
+  description: text("Description", 320),
   ogImage: optionalUrl,
   inSitemap: z.boolean(),
 });
@@ -113,8 +115,8 @@ export const postSchema = z
     publishedAt: z.string().datetime().optional(),
     updatedAt: z.string().datetime().optional(),
     author: z.string().trim().max(80).optional().transform((v) => (v ? v : undefined)),
-    seoTitle: z.string().trim().max(70).optional().transform((v) => (v ? v : undefined)),
-    seoDescription: z.string().trim().max(170).optional().transform((v) => (v ? v : undefined)),
+    seoTitle: z.string().trim().max(120).optional().transform((v) => (v ? v : undefined)),
+    seoDescription: z.string().trim().max(320).optional().transform((v) => (v ? v : undefined)),
   })
   .refine((p) => p.status !== "published" || p.body.trim().length >= 50, {
     message: "A published post needs an article body (at least 50 characters).",

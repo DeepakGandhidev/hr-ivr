@@ -29,8 +29,8 @@ describe("website validation", () => {
     expect(validateEntry("page", "nope", page).ok).toBe(false);
   });
 
-  it("refuses a title over 70 characters", () => {
-    const r = validateEntry("page", "home", { ...page, title: "x".repeat(71) });
+  it("refuses a runaway title over 120 characters", () => {
+    const r = validateEntry("page", "home", { ...page, title: "x".repeat(121) });
     expect(r.ok).toBe(false);
   });
 

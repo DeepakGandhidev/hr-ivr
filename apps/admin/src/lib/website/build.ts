@@ -57,10 +57,13 @@ export function startBuild(publishId: string, content: SiteContent) {
     return;
   }
 
-  const child = spawn("bash", [script, file], {
-    stdio: ["ignore", "pipe", "pipe"],
-    env: { ...process.env, PUBLISH_ID: publishId },
-  });
+  // A clean environment: this app's own NODE_ENV, database URLs and Next.js
+  // internals (__NEXT_*) must not leak into the site's separate Next build.
+  const pass = ["PATH", "HOME", "LANG", "SITE_SRC", "SITE_TARGET", "SITE_OWNER", "npm_config_cache"];
+  const env: NodeJS.ProcessEnv = { NODE_ENV: "production", PUBLISH_ID: publishId };
+  for (const k of pass) if (process.env[k]) env[k] = process.env[k];
+
+  const child = spawn("bash", [script, file], { stdio: ["ignore", "pipe", "pipe"], env });
   const timer = setTimeout(() => {
     append("\nThe build took too long and was stopped.");
     child.kill("SIGTERM");

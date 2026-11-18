@@ -3,6 +3,7 @@ import { setting, settingText } from '@pratibha/shared/settings-runtime';
 import { STATES, TERMINAL } from './states.js';
 import { samplingFor, thinkingFor } from './sampling.js';
 import { splitSentences, takeSentences } from '../utils/speech.js';
+import { NARRATION_GUARD, narrationFilter } from '../utils/narration.js';
 import { cvList } from './cv.js';
 import { assembleInterviewPrompt, interviewOptionsFrom } from '@pratibha/shared';
 import { liveAnthropicClient } from './anthropicClient.js';
@@ -272,6 +273,10 @@ Education: ${cvList(cv.education).join('; ') || 'not extracted'}`);
     parts.push(`CURRENT STAGE OF THE CALL: ${session.state}${progress}
 TOOLS AVAILABLE TO YOU RIGHT NOW: ${this.tools.definitionsFor(session.state).map(t => t.name).join(', ') || 'none - just speak'}`);
 
+    // Last, so it is the freshest thing the model read: some models (Kimi)
+    // otherwise plan out loud, and every word of the reply is spoken.
+    parts.push(NARRATION_GUARD);
+
     return parts.join('\n\n');
   }
 
@@ -299,6 +304,9 @@ TOOLS AVAILABLE TO YOU RIGHT NOW: ${this.tools.definitionsFor(session.state).map
     let firstTokenAt = null;
     let buffer = '';
     const speaking = [];
+    // Reasoning the model wrote into its reply is dropped before the voice
+    // (utils/narration.js); the caller hears only the lines meant for them.
+    const filter = narrationFilter();
 
     // `final` also releases the tail, which by definition has no terminator
     // after it - the model stopped writing rather than ended a sentence.
@@ -310,7 +318,10 @@ TOOLS AVAILABLE TO YOU RIGHT NOW: ${this.tools.definitionsFor(session.state).map
         out.push(...splitSentences(buffer));
         buffer = '';
       }
-      for (const sentence of out) speaking.push(speak(sentence));
+      for (const sentence of out) {
+        const line = filter.take(sentence);
+        if (line) speaking.push(speak(line));
+      }
     };
 
     const stream = this.anthropic.messages.stream({
@@ -340,6 +351,10 @@ TOOLS AVAILABLE TO YOU RIGHT NOW: ${this.tools.definitionsFor(session.state).map
     // the text needed to be read early.
     const response = await stream.finalMessage();
     release(true);
+    if (filter.dropped.length) {
+      session.transcript?.record('narration.dropped', { text: filter.dropped.join(' ').slice(0, 1000) });
+      this.logger.warn({ sessionId: session.id, dropped: filter.dropped.length }, 'Model narrated its reasoning; dropped before speech');
+    }
 
     // Whatever is still playing has to finish before the turn moves on, or a
     // tool result lands while she is mid-sentence.

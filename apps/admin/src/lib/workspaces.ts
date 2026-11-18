@@ -114,9 +114,11 @@ export type WorkspaceFilter = "all" | "paying" | "trial" | "past_due" | "suspend
 export type WorkspaceSort = "newest" | "oldest" | "name" | "minutes";
 
 export function searchWhere(q: string | undefined): Prisma.TenantWhereInput {
+  // Homepage demo workspaces live a day and are listed under Demos instead.
   const term = q?.trim();
-  if (!term) return {};
+  if (!term) return { isDemo: false };
   return {
+    isDemo: false,
     OR: [
       { name: { contains: term, mode: "insensitive" } },
       { slug: { contains: term, mode: "insensitive" } },

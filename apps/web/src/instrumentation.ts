@@ -1,7 +1,7 @@
 /**
  * On the Node server only: load platform settings first (so everything after
  * starts with the admin panel's values), then the screening queue runner,
- * AutoPay renewals and the Monday summary email.
+ * AutoPay renewals, the Monday summary email and homepage demo cleanup.
  */
 export async function register() {
   if (process.env.NEXT_RUNTIME === "nodejs") {
@@ -17,5 +17,7 @@ export async function register() {
     startInvoiceEmails();
     const { startSaarthiKeepAlive } = await import("./saarthi-keepalive");
     startSaarthiKeepAlive();
+    const { startDemoCleanup } = await import("./demo-cleanup-timer");
+    startDemoCleanup();
   }
 }

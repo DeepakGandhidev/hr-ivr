@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { formatInr } from "@pratibha/shared";
-import { openSubscriptionCheckout } from "@/lib/cashfree-checkout";
+import { openPaymentCheckout, openSubscriptionCheckout } from "@/lib/cashfree-checkout";
 import { useCopy } from "@/lib/copy-client";
 
 interface PublicPlan {
@@ -19,8 +19,24 @@ interface PublicPlan {
  * The only screen an unpaid workspace opens: choose a plan, pay the first month
  * and approve AutoPay in one Cashfree checkout. Prices come from the public
  * pricing feed, the same one the website reads, so the two cannot disagree.
+ *
+ * A plan whose month is above the UPI AutoPay limit pays its first month on
+ * Cashfree's one-time checkout instead, and lands on the Subscription page to
+ * set up bank-account AutoPay for renewals.
  */
-export function ActivateWorkspace({ tenant, name, isOwner, gstRatePercent = 18 }: { tenant: string; name: string; isOwner: boolean; gstRatePercent?: number }) {
+export function ActivateWorkspace({
+  tenant,
+  name,
+  isOwner,
+  gstRatePercent = 18,
+  autopayLimitPaise = 1_500_000,
+}: {
+  tenant: string;
+  name: string;
+  isOwner: boolean;
+  gstRatePercent?: number;
+  autopayLimitPaise?: number;
+}) {
   const t = useCopy();
   const [plans, setPlans] = useState<PublicPlan[]>([]);
   const [plan, setPlan] = useState<PublicPlan["key"]>("starter");
@@ -36,21 +52,32 @@ export function ActivateWorkspace({ tenant, name, isOwner, gstRatePercent = 18 }
       .catch(() => setError(t("copy.portal.activate.error_plans")));
   }, [t]);
 
-  // Back from Cashfree: confirm the payment, then let them in.
+  // Back from Cashfree: confirm the payment, then let them in. An AutoPay
+  // signup returns with ?autopay=, a big plan's one-time checkout with
+  // ?order_id=; that one goes on to the Subscription page to set up AutoPay.
   useEffect(() => {
-    const ref = new URLSearchParams(window.location.search).get("autopay");
-    if (!ref) return;
+    const search = new URLSearchParams(window.location.search);
+    const ref = search.get("autopay");
+    const orderId = search.get("order_id");
+    if (!ref && !orderId) return;
     setChecking(true);
     let tries = 0;
     const check = async () => {
       tries++;
-      const res = await fetch(`/api/${tenant}/subscription/activate?ref=${encodeURIComponent(ref)}`);
+      const query = ref ? `ref=${encodeURIComponent(ref)}` : `order=${encodeURIComponent(orderId!)}`;
+      const res = await fetch(`/api/${tenant}/subscription/activate?${query}`);
       const body = await res.json().catch(() => ({}));
       if (body.status && body.status !== "pending_payment") {
-        window.location.replace(`/${tenant}`);
+        window.location.replace(orderId ? `/${tenant}/settings/subscription?setup_autopay=1` : `/${tenant}`);
         return;
       }
-      if (body.lastAttempt === "failed") {
+      if (body.lastAttempt === "failed" && ref) {
+        setChecking(false);
+        setError(t("copy.portal.activate.error_payment_failed"));
+        window.history.replaceState(null, "", window.location.pathname);
+        return;
+      }
+      if (body.orderStatus === "failed") {
         setChecking(false);
         setError(t("copy.portal.activate.error_payment_failed"));
         window.history.replaceState(null, "", window.location.pathname);
@@ -84,6 +111,11 @@ export function ActivateWorkspace({ tenant, name, isOwner, gstRatePercent = 18 }
         window.location.href = body.redirectUrl;
         return;
       }
+      if (body.checkout?.paymentSessionId) {
+        const failed = await openPaymentCheckout(body.checkout.paymentSessionId, body.checkout.mode);
+        if (failed) setError(failed);
+        return;
+      }
       const failed = await openSubscriptionCheckout(body.sessionId, body.mode);
       if (failed) setError(failed);
     } catch (err) {
@@ -94,7 +126,8 @@ export function ActivateWorkspace({ tenant, name, isOwner, gstRatePercent = 18 }
   }
 
   const chosen = plans.find((p) => p.key === plan);
-  const totalPaise = chosen ? Math.round(chosen.priceInr * 118) : 0;
+  const totalPaise = chosen ? Math.round(chosen.priceInr * (100 + gstRatePercent)) : 0;
+  const twoStep = totalPaise > autopayLimitPaise;
 
   return (
     <main className="auth-wrap">
@@ -159,6 +192,7 @@ export function ActivateWorkspace({ tenant, name, isOwner, gstRatePercent = 18 }
                 />
                 <p className="subtle" style={{ marginTop: 5 }}>{t("copy.portal.activate.phone_help")}</p>
               </div>
+              {twoStep && <p className="notice">{t("copy.portal.activate.two_step", { limit: formatInr(autopayLimitPaise) })}</p>}
               <button type="submit" className="primary" disabled={busy || !chosen} style={{ width: "100%" }}>
                 {busy
                   ? t("copy.portal.activate.submitting")
@@ -167,7 +201,7 @@ export function ActivateWorkspace({ tenant, name, isOwner, gstRatePercent = 18 }
                     : t("copy.portal.activate.submit")}
               </button>
               <p className="subtle" style={{ margin: 0, fontSize: 12, textAlign: "center" }}>
-                {t("copy.portal.activate.footer", { gst: gstRatePercent })}
+                {t(twoStep ? "copy.portal.activate.footer_two_step" : "copy.portal.activate.footer", { gst: gstRatePercent })}
               </p>
             </form>
           </>

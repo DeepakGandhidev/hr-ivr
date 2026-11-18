@@ -6,7 +6,7 @@ import { handleApi } from "@/lib/api-errors";
 import { getOrCreateSubscription } from "@/lib/subscription";
 import { paymentProvider } from "@/lib/payments";
 import { cashfreeConfig } from "@/lib/cashfree";
-import { mandateMaxPaise } from "@/lib/autopay";
+import { mandateTermsFor } from "@/lib/autopay";
 import { z } from "zod";
 
 export const runtime = "nodejs";
@@ -49,6 +49,9 @@ export async function POST(
     // behind, and the next attempt must not collide with it at the gateway.
     const reference = `prt_${subscription.id}_${Date.now()}`;
     const appUrl = publicAppUrlFor(request.nextUrl.origin);
+    // A plan whose month is above the UPI/card limit renews on a bank-account
+    // (eNACH) mandate authorised for its own month; smaller ones get every rail.
+    const terms = mandateTermsFor(ctx.tenant.plan.priceInr);
 
     const setup = await provider.createMandate({
       tenantId: ctx.tenant.id,
@@ -57,7 +60,8 @@ export async function POST(
       customerPhone: parsed.data.phone,
       reference,
       returnUrl: `${appUrl}/${tenant}/settings/subscription?autopay=${encodeURIComponent(reference)}`,
-      maxAmountPaise: mandateMaxPaise(),
+      maxAmountPaise: terms.maxAmountPaise,
+      paymentMethods: terms.paymentMethods,
     });
 
     await tx(async (db) => {
@@ -76,7 +80,7 @@ export async function POST(
         action: "payment_method.mandate_requested",
         entity: "payment_method",
         entityId: method.id,
-        after: { provider: provider.name, maxAmountPaise: mandateMaxPaise() },
+        after: { provider: provider.name, maxAmountPaise: terms.maxAmountPaise, methods: terms.paymentMethods ?? "all" },
       });
     });
 

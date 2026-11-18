@@ -50,6 +50,8 @@ interface Payload {
   retentionDays?: number;
   billingPhone: string | null;
   checkoutStatus: "paid" | "pending" | "failed" | null;
+  /** The plan is above the UPI/card AutoPay limit: AutoPay means the bank account. */
+  autopayBankOnly: boolean;
 }
 
 /**
@@ -102,6 +104,15 @@ export default function SubscriptionPage({ params }: { params: { tenant: string 
   useEffect(() => {
     load();
   }, [load]);
+
+  // Arriving from a big plan's first payment (?setup_autopay=1): the month is
+  // paid, AutoPay for renewals is the step left, so go straight to it.
+  useEffect(() => {
+    if (!data || !new URLSearchParams(window.location.search).has("setup_autopay")) return;
+    window.history.replaceState(null, "", window.location.pathname);
+    setMessage(t("copy.portal.subscription.autopay_after_first_payment"));
+    document.getElementById("payment-method")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [data, t]);
 
   /**
    * A purchase: with Cashfree connected the server answers with a checkout to
@@ -197,6 +208,11 @@ export default function SubscriptionPage({ params }: { params: { tenant: string 
   // A trial buys a plan rather than switching between them.
   const onTrial = subscription.status === "trialing";
   const needsPhone = data.gateway.name === "cashfree" && data.canManage && !data.billingPhone;
+  // A paying workspace with nothing to renew against: say so at the top, and
+  // take them straight to it when they arrive from a big plan's first payment.
+  const awaitingMandate = data.methods.some((m) => m.mandateStatus === "pending");
+  const remindAutopay =
+    data.gateway.name === "cashfree" && data.canManage && !hasActiveMandate && !onTrial && !subscription.cancelRequestedAt;
   const pct = minutes.limit ? Math.min(100, (minutes.used / minutes.limit) * 100) : 0;
 
   return (
@@ -207,6 +223,12 @@ export default function SubscriptionPage({ params }: { params: { tenant: string 
 
       {error && <div className="notice notice-error" style={{ marginBottom: 16 }}>{error}</div>}
       {message && <div className="notice notice-success" style={{ marginBottom: 16 }}>{message}</div>}
+      {remindAutopay && !awaitingMandate && (
+        <div className="notice" style={{ marginBottom: 16 }}>
+          {rich("copy.portal.subscription.autopay_reminder")}{" "}
+          <a href="#payment-method">{t("copy.portal.subscription.autopay_button")} →</a>
+        </div>
+      )}
 
       {/* ---- The meter, first and largest --------------------------------- */}
       <section className="card meter-hero" style={{ marginBottom: 16 }}>
@@ -332,7 +354,7 @@ export default function SubscriptionPage({ params }: { params: { tenant: string 
       </section>
 
       {/* ---- Payment ------------------------------------------------------ */}
-      <section className="card" style={{ marginBottom: 16 }}>
+      <section id="payment-method" className="card" style={{ marginBottom: 16 }}>
         <h3 style={{ marginTop: 0 }}>{t("copy.portal.subscription.payment_heading")}</h3>
         {!data.gateway.canCharge ? (
           // Said rather than hidden: a disabled button with no explanation
@@ -400,7 +422,7 @@ export default function SubscriptionPage({ params }: { params: { tenant: string 
               </form>
             )}
             <p className="subtle field-hint" style={{ marginBottom: 0 }}>
-              {t("copy.portal.subscription.autopay_help")}
+              {t(data.autopayBankOnly ? "copy.portal.subscription.autopay_help_bank" : "copy.portal.subscription.autopay_help")}
             </p>
           </>
         )}

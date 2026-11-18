@@ -8,7 +8,8 @@ import { handleApi } from "@/lib/api-errors";
 import { currentPlan } from "@/lib/pricing";
 import { paymentProvider } from "@/lib/payments";
 import { cashfreeConfig } from "@/lib/cashfree";
-import { ACTIVATION_PREFIX, issueInvoice, mandateMaxPaise, nextPeriodEnd, syncMandate } from "@/lib/autopay";
+import { ACTIVATION_PREFIX, issueInvoice, mandateMaxPaise, nextPeriodEnd, overAutopayLimit, syncMandate } from "@/lib/autopay";
+import { startCheckout, syncOrder } from "@/lib/checkout";
 import { z } from "zod";
 
 export const runtime = "nodejs";
@@ -30,6 +31,11 @@ const activateSchema = z.object({
  * workspace once Cashfree confirms the authorisation, which is what collects it.
  * A second attempt (a failed UPI approval, a change of plan) reuses the
  * invoice when the amount still matches and voids it when it does not.
+ *
+ * A plan whose month is above the UPI AutoPay limit cannot be collected that
+ * way (Cashfree offers no payment mode), so its first month goes through the
+ * one-time checkout instead, and AutoPay for renewals is set up afterwards on
+ * a bank-account mandate from the Subscription page.
  */
 export async function POST(
   request: NextRequest,
@@ -97,6 +103,19 @@ export async function POST(
       return { invoice: fresh, subscriptionId: sub.id };
     });
 
+    if (overAutopayLimit(invoice.totalPaise)) {
+      const checkout = await startCheckout({
+        tenantId: ctx.tenant.id,
+        tenantSlug: tenant,
+        customer: { email: ctx.user.email, name: ctx.user.name, phone: parsed.data.phone },
+        invoice,
+        purpose: "activation",
+        planId: plan.id,
+        returnPath: `/${tenant}`,
+      });
+      return NextResponse.json({ checkout, totalPaise: invoice.totalPaise });
+    }
+
     const reference = `${ACTIVATION_PREFIX}${subscriptionId}_${Date.now()}`;
     const appUrl = publicAppUrlFor(request.nextUrl.origin);
     const setup = await provider.createMandate({
@@ -135,6 +154,24 @@ export async function GET(
   return handleApi(async () => {
     const { ctx } = await authorizeTenant(tenant, Action.billingRead);
     const ref = request.nextUrl.searchParams.get("ref");
+    // Back from the one-time checkout of a big plan's first month.
+    const orderId = request.nextUrl.searchParams.get("order");
+    let orderStatus: string | null = null;
+    if (orderId) {
+      const order = await adminPrisma.checkoutOrder.findFirst({
+        where: { orderId, tenantId: ctx.tenant.id, purpose: "activation" },
+        select: { status: true },
+      });
+      if (order) {
+        orderStatus =
+          order.status === "pending"
+            ? await syncOrder(orderId).catch((err) => {
+                console.error("[cashfree] activation order check failed", err);
+                return "pending";
+              })
+            : order.status;
+      }
+    }
     if (ref?.startsWith(ACTIVATION_PREFIX) && ctx.tenant.status === "pending_payment") {
       const method = await adminPrisma.paymentMethod.findFirst({
         where: { providerRef: ref, subscription: { tenantId: ctx.tenant.id } },
@@ -150,6 +187,6 @@ export async function GET(
       orderBy: { createdAt: "desc" },
       select: { mandateStatus: true },
     });
-    return NextResponse.json({ status: fresh?.status, lastAttempt: latest?.mandateStatus ?? null });
+    return NextResponse.json({ status: fresh?.status, lastAttempt: latest?.mandateStatus ?? null, orderStatus });
   });
 }

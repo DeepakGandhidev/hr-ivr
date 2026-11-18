@@ -7,7 +7,7 @@ import { planView, subscriptionOverview, topUpPacks } from "@/lib/subscription";
 import { currentPlans } from "@/lib/pricing";
 import { paymentProvider } from "@/lib/payments";
 import { cashfreeConfig } from "@/lib/cashfree";
-import { syncMandate } from "@/lib/autopay";
+import { mandateTermsFor, syncMandate } from "@/lib/autopay";
 import { syncOrder } from "@/lib/checkout";
 import { adminPrisma } from "@pratibha/prisma";
 import { planEntitlements } from "@/lib/plan-features";
@@ -125,6 +125,9 @@ export async function GET(
         // Whether this viewer may act, so the page can explain rather than
         // simply fail. The server checks again on every action regardless.
         canManage: ctx.user.role === "owner",
+        // The plan's month is above the UPI/card AutoPay limit, so AutoPay
+        // here means the bank account (eNACH).
+        autopayBankOnly: Boolean(mandateTermsFor(ctx.tenant.plan.priceInr).paymentMethods),
         retentionDays: DATA_CONSEQUENCES.deletedAfterDays,
         // The owner's own number, prefilled so they type it once.
         billingPhone: ctx.user.role === "owner" ? overview.subscription.billingPhone : null,

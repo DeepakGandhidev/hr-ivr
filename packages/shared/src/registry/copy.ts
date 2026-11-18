@@ -373,6 +373,8 @@ const PORTAL: SettingDef[] = [
     { k: 'error_payment_failed', label: 'Error: payment failed', text: 'The payment did not go through. Try again, or use another UPI app or card.' },
     { k: 'error_bank_pending', label: 'Notice: bank has not confirmed', text: 'We have not heard back from your bank yet. This page will open your workspace once it confirms; refresh in a minute.' },
     { k: 'error_start', label: 'Error: payment did not start', text: 'Could not start the payment', note: 'Only when the server gives no reason of its own.' },
+    { k: 'two_step', label: 'Note: plan above the AutoPay limit', text: "This plan is above {limit} a month, the most UPI AutoPay allows. You'll pay the first month now on Cashfree's payment page, then set up AutoPay from your bank account for renewals.", vars: ['limit'] },
+    { k: 'footer_two_step', label: 'Small print (plan above the AutoPay limit)', text: 'Includes {gst}% GST. Pay by UPI, card or net banking, securely through Cashfree.', vars: ['gst'] },
   ]),
   ...section('Portal: overview', 'copy.portal.overview', 'The overview (home) screen of the portal.', [
     { k: 'greeting_morning', label: 'Greeting before noon', text: 'Good morning' },
@@ -529,6 +531,9 @@ const PORTAL: SettingDef[] = [
     { k: 'no_method', label: 'No payment method', text: 'No payment method saved.' },
     { k: 'autopay_button', label: 'Set up AutoPay button', text: 'Set up AutoPay' },
     { k: 'autopay_help', label: 'AutoPay explanation', text: 'Authorise once with UPI AutoPay, eNACH or a card. Each renewal is charged a few days before the period ends, after your bank sends a pre-debit notice.' },
+    { k: 'autopay_help_bank', label: 'AutoPay explanation (plan above the UPI limit)', text: 'Your plan is above the UPI AutoPay limit, so AutoPay uses your bank account. Choose your bank and approve with net banking or a debit card. Each renewal is charged a few days before the period ends, after your bank sends a pre-debit notice.' },
+    { k: 'autopay_after_first_payment', label: 'After a big plan\'s first payment', text: 'Payment received, your workspace is active. Last step: set up AutoPay below so renewals happen on their own.' },
+    { k: 'autopay_reminder', label: 'Reminder: AutoPay not set up', text: "**Set up AutoPay so your plan renews on its own.** Without it, each month's invoice waits for you to pay it." },
     { k: 'billing_heading', label: 'Billing details heading', text: 'Billing details' },
     { k: 'billing_help_before', label: 'Billing details: before link', text: 'Taken from' },
     { k: 'billing_help_link', label: 'Billing details: link', text: 'Company profile' },

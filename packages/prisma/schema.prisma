@@ -1698,3 +1698,25 @@ model DemoBooking {
   @@index([createdAt])
   @@map("demo_bookings")
 }
+
+/// A WhatsApp code sent to a live-demo visitor. A demo is booked only for a
+/// number with a verified, unused code from the last half hour.
+model DemoOtp {
+  id         String    @id @default(cuid())
+  /// E.164.
+  phone      String
+  /// sha256 of the phone and the code; the code itself is never stored.
+  codeHash   String    @map("code_hash")
+  ip         String?
+  /// Wrong guesses; the code stops working after a few.
+  attempts   Int       @default(0)
+  createdAt  DateTime  @default(now()) @map("created_at")
+  expiresAt  DateTime  @map("expires_at")
+  verifiedAt DateTime? @map("verified_at")
+  /// The booking it let through; one code, one demo.
+  usedAt     DateTime? @map("used_at")
+
+  @@index([phone, createdAt])
+  @@index([ip, createdAt])
+  @@map("demo_otps")
+}

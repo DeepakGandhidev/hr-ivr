@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AdminUser } from "@pratibha/prisma";
+import { sealSecret } from "@pratibha/shared/crypto";
 import { __resetSettingsRuntime, startSettings } from "@pratibha/shared/settings-runtime";
 import { WHATSAPP_KINDS } from "@pratibha/shared/whatsapp-kinds";
 
@@ -11,7 +12,7 @@ const { saveSettings } = vi.hoisted(() => ({ saveSettings: vi.fn(async (..._args
 vi.mock("@/lib/settings-admin", () => ({ saveSettings }));
 vi.mock("@/lib/db", () => ({ db: {} }));
 
-import { connectWhatsApp, normaliseTestNumber, sampleValues, templateRows, type MetaTemplate } from "@/lib/whatsapp-admin";
+import { connectWhatsApp, createAuthTemplate, normaliseTestNumber, sampleValues, templateRows, type MetaTemplate } from "@/lib/whatsapp-admin";
 
 const owner = { id: "a1", name: "Deepak", email: "d@pratibha.tech", role: "owner" } as AdminUser;
 const input = { phoneNumberId: "106540352242922", wabaId: "102290129340398", token: "EAAG-bad", appSecret: "s".repeat(32) };
@@ -110,5 +111,38 @@ describe("the test message", () => {
       expect(values).toHaveLength(kind.vars.length);
       expect(values).not.toContain("Sample");
     }
+  });
+});
+
+describe("the verification code template", () => {
+  it("is submitted to Meta as an Authentication template with a Copy code button", async () => {
+    process.env.EMAIL_SECRET_KEY = "f".repeat(64);
+    __resetSettingsRuntime();
+    const rows = {
+      "whatsapp.phone_number_id": "106540352242922",
+      "whatsapp.waba_id": "102290129340398",
+      "integrations.whatsapp_token": { sealed: sealSecret("EAAG-token"), last4: "oken" },
+    };
+    await startSettings({ app: "admin", load: async () => Object.entries(rows).map(([key, value]) => ({ key, value })), intervalMs: 1e9 });
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ id: "1", status: "PENDING", category: "AUTHENTICATION" }), { status: 200 }));
+
+    const result = await createAuthTemplate("demo_otp");
+    expect(result.message).toMatch(/Sent pratibha_demo_otp to Meta \(PENDING\)/);
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe("https://graph.facebook.com/v23.0/102290129340398/message_templates");
+    expect(JSON.parse(init.body)).toEqual({
+      name: "pratibha_demo_otp",
+      language: "en",
+      category: "AUTHENTICATION",
+      components: [
+        { type: "BODY", add_security_recommendation: true },
+        { type: "FOOTER", code_expiration_minutes: 10 },
+        { type: "BUTTONS", buttons: [{ type: "OTP", otp_type: "COPY_CODE", text: "Copy code" }] },
+      ],
+    });
+  });
+
+  it("is the only template made from here", async () => {
+    await expect(createAuthTemplate("candidate_invite")).rejects.toThrow(/Only the verification code/);
   });
 });

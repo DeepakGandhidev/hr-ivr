@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import type { AdminUser } from "@pratibha/prisma";
 import { setting } from "@pratibha/shared/settings-runtime";
-import { WHATSAPP_KINDS, type WhatsAppKind } from "@pratibha/shared/whatsapp-kinds";
+import { OTP_EXPIRY_MINUTES, WHATSAPP_KINDS, type WhatsAppKind } from "@pratibha/shared/whatsapp-kinds";
 import { deliverWhatsApp, graphRequest, templateFor, whatsappConfig, type WhatsAppDb } from "@pratibha/shared/whatsapp";
 import { badRequest } from "@/lib/http";
 import { saveSettings } from "@/lib/settings-admin";
@@ -63,6 +63,7 @@ export interface TemplateRow {
   state: TemplateState;
   vars: string[];
   body: string;
+  category: "utility" | "authentication";
   /** Something about Meta's copy an admin should fix, e.g. a variable count that does not match. */
   problem: string | null;
 }
@@ -90,6 +91,7 @@ export function templateRows(kinds: WhatsAppKind[], templates: MetaTemplate[] | 
       language,
       vars: kind.vars,
       body: kind.body,
+      category: kind.category ?? "utility",
     };
     if (!templates) return { ...base, state: "UNKNOWN", problem: null };
 
@@ -183,6 +185,7 @@ const SAMPLE_VALUES: Record<string, string> = {
   "Subscription link": "https://pratibha.tech",
   "Minutes used": "450",
   "Minutes allowed": "500",
+  "Verification code": "123456",
 };
 
 export function sampleValues(kind: WhatsAppKind): string[] {
@@ -210,6 +213,43 @@ export async function sendWhatsAppTest(phone: string, kindKey = "test") {
   });
   if (!result.ok) throw badRequest(`The test of ${name} failed: ${result.error ?? "unknown error"}`);
   return { message: `Meta accepted the test of ${name} for ${to}. It should arrive within a minute; its delivery shows in the log below.` };
+}
+
+/**
+ * Submit an authentication template (the demo's verification code) to Meta
+ * for approval. Meta writes the wording itself, so there is nothing to type:
+ * the security line, the expiry footer and the Copy code button are the whole
+ * template. Approval usually takes minutes.
+ */
+export async function createAuthTemplate(kindKey: string) {
+  const kind = WHATSAPP_KINDS.find((k) => k.key === kindKey);
+  if (!kind || kind.category !== "authentication") throw badRequest("Only the verification code template can be created from here.");
+  const config = whatsappConfig();
+  if (!config) throw badRequest("WhatsApp is not connected yet.");
+  if (!config.wabaId) throw badRequest("Save the WhatsApp Business Account ID first (Connect, above).");
+  const { name, language } = templateFor(kind.key);
+  const result = await graphRequest<{ id?: string; status?: string }>(`${encodeURIComponent(config.wabaId)}/message_templates`, config.token, {
+    method: "POST",
+    apiVersion: config.apiVersion,
+    body: {
+      name,
+      language,
+      category: "AUTHENTICATION",
+      components: [
+        { type: "BODY", add_security_recommendation: true },
+        { type: "FOOTER", code_expiration_minutes: OTP_EXPIRY_MINUTES },
+        { type: "BUTTONS", buttons: [{ type: "OTP", otp_type: "COPY_CODE", text: "Copy code" }] },
+      ],
+    },
+  });
+  if (!result.ok) throw badRequest(`Meta did not take ${name}: ${result.error}`);
+  const status = (result.data?.status ?? "PENDING").toUpperCase();
+  return {
+    message:
+      status === "APPROVED"
+        ? `Meta approved ${name}. Switch "${kind.label}" on to ask demo visitors for the code.`
+        : `Sent ${name} to Meta (${status}). Once it shows APPROVED here, switch "${kind.label}" on.`,
+  };
 }
 
 export async function disconnectWhatsApp(admin: AdminUser) {

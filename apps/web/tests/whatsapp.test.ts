@@ -182,6 +182,22 @@ describe("deliverWhatsApp", () => {
     });
   });
 
+  it("sends a verification code with its Copy code button, once switched on", async () => {
+    expect(SETTINGS_BY_KEY["whatsapp.send.demo_otp"]?.default).toBe(false);
+    await connected({ "whatsapp.send.demo_otp": true });
+    fetchMock.mockResolvedValueOnce(metaOk());
+    const result = await deliverWhatsApp(fakeDb().db, { kind: "demo_otp", to: "+919876543210", params: ["482913"] });
+    expect(result.ok).toBe(true);
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body).template).toEqual({
+      name: "pratibha_demo_otp",
+      language: { code: "en" },
+      components: [
+        { type: "body", parameters: [{ type: "text", text: "482913" }] },
+        { type: "button", sub_type: "url", index: "0", parameters: [{ type: "text", text: "482913" }] },
+      ],
+    });
+  });
+
   it("uses the template name and language set in the admin panel", async () => {
     await connected({ "whatsapp.template.candidate_invite": "acme_invite_v2", "whatsapp.language": "en_GB" });
     fetchMock.mockResolvedValueOnce(metaOk());

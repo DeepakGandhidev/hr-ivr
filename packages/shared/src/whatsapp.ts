@@ -122,6 +122,8 @@ export interface TemplateMessage {
   language: string;
   /** Body variables, in order: {{1}}, {{2}}, … */
   params: string[];
+  /** An authentication template's code, for its Copy code button. */
+  copyCode?: string;
 }
 
 export interface SendResult {
@@ -147,7 +149,15 @@ export async function sendTemplate(message: TemplateMessage, config: WhatsAppCon
         language: { code: message.language },
         // A template without variables (Meta's hello_world) takes no
         // components; an empty parameter list is refused as a mismatch.
-        ...(params.length ? { components: [{ type: 'body', parameters: params.map((text) => ({ type: 'text', text })) }] } : {}),
+        ...(params.length
+          ? {
+              components: [
+                { type: 'body', parameters: params.map((text) => ({ type: 'text', text })) },
+                // Meta's Copy code button is a URL button underneath, and wants the code again.
+                ...(message.copyCode ? [{ type: 'button', sub_type: 'url', index: '0', parameters: [{ type: 'text', text: message.copyCode }] }] : []),
+              ],
+            }
+          : {}),
       },
     },
   });
@@ -288,7 +298,8 @@ export async function deliverWhatsApp(db: WhatsAppDb, message: OutgoingWhatsApp)
       return { ok: false, status: 'failed', error: 'WhatsApp is not connected yet. Connect it on the admin panel’s WhatsApp page.' };
     }
 
-    const result = await sendTemplate({ to, template, language, params: message.params }, config);
+    const copyCode = WHATSAPP_KINDS_BY_KEY[source]?.category === 'authentication' ? message.params[0] : undefined;
+    const result = await sendTemplate({ to, template, language, params: message.params, ...(copyCode ? { copyCode } : {}) }, config);
     if (result.ok) {
       await finish({ status: 'sent', sentAt: new Date(), wamid: result.wamid });
       return { ok: true, status: 'sent', wamid: result.wamid };

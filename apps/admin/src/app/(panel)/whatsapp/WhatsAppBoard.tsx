@@ -26,6 +26,7 @@ type Template = {
   state: string;
   vars: string[];
   body: string;
+  category: "utility" | "authentication";
   problem: string | null;
   on: boolean;
 };
@@ -118,6 +119,20 @@ export function WhatsAppBoard({
       router.refresh();
     } catch (err) {
       toast.show((err as Error).message);
+    }
+  }
+
+  // Shown as a toast: the page's notice sits up by the connection, out of view.
+  async function createTemplate(kind: string) {
+    setBusy("template");
+    try {
+      const res = await api<{ message: string }>("/api/whatsapp/templates", { kind });
+      toast.show(res.message);
+      router.refresh();
+    } catch (err) {
+      toast.show((err as Error).message);
+    } finally {
+      setBusy(null);
     }
   }
 
@@ -334,7 +349,23 @@ export function WhatsAppBoard({
                     </label>
                   )}
                 </div>
-                {t.body && (t.state === "MISSING" || t.state === "REJECTED") && (
+                {t.category === "authentication" && (t.state === "MISSING" || t.state === "REJECTED") && (
+                  <div className="notice" style={{ marginTop: 8, display: "grid", gap: 6 }}>
+                    <div>
+                      Meta writes verification code templates itself. Create <code>{t.name}</code> (category Authentication,
+                      Copy code button) in one click, or by hand in WhatsApp Manager. Meta shows it as:
+                    </div>
+                    <code style={{ whiteSpace: "pre-wrap", fontSize: 13 }}>{t.body}</code>
+                    <div>
+                      <button type="button" className="btn sm primary" disabled={!canConnect || busy !== null}
+                        title={canConnect ? undefined : ownerRefusal}
+                        onClick={() => void createTemplate(t.key)}>
+                        {busy === "template" ? "Sending to Meta…" : "Create it in Meta"}
+                      </button>
+                    </div>
+                  </div>
+                )}
+                {t.body && t.category !== "authentication" && (t.state === "MISSING" || t.state === "REJECTED") && (
                   <div className="notice" style={{ marginTop: 8, display: "grid", gap: 6 }}>
                     <div>
                       Create it in WhatsApp Manager → Message templates: name <code>{t.name}</code>, category Utility, language{" "}

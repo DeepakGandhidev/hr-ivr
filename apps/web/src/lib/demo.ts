@@ -3,6 +3,7 @@ import { adminPrisma, withTenant, type Prisma } from "@pratibha/prisma";
 import { AppError, defaultProtocolInstruction, PLANS, ValidationError } from "@pratibha/shared";
 import { setting, settingText } from "@pratibha/shared/settings-runtime";
 import { normalizePhoneE164 } from "@pratibha/worker/src/ingestion/parser.js";
+import { assertPhoneVerified, claimVerifiedOtp } from "@/lib/demo-otp";
 import { currentPlan, currentTrial } from "@/lib/pricing";
 import { ingestCvFile } from "@/lib/cv-intake";
 import { screenCandidate } from "@/lib/screen-candidate";
@@ -20,9 +21,10 @@ import { slugify } from "@/lib/slug";
  *
  * Pratibha only takes calls, never makes them, so nobody can use this to have
  * her ring a stranger: the interview starts only when the call comes from the
- * number on the booking. What limits remain are on cost (model calls, call
- * minutes): one demo per phone and per email, a few per IP a day, and a daily
- * cap for the whole site.
+ * number on the booking, and with WhatsApp connected they prove they hold it
+ * with a code before anything is made. What limits remain are on cost (model
+ * calls, call minutes): one demo per phone and per email, a few per IP a day,
+ * and a daily cap for the whole site.
  *
  * The workspace sends nothing to anyone (its only user is a removed
  * placeholder, so no team mail has a recipient, and candidates are never
@@ -185,8 +187,12 @@ export async function createDemo(input: DemoInput, ip: string | null) {
   const email = input.email.trim().toLowerCase();
 
   await checkLimits(phone, email, ip);
+  // The number's WhatsApp code, when the admin panel asks for one: checked
+  // before the model writes anything, used up once it has.
+  await assertPhoneVerified(phone);
 
   const bodyMd = await draftJd(input);
+  await claimVerifiedOtp(phone);
   const starter = await currentPlan("starter");
   const now = new Date();
   const expiresAt = new Date(now.getTime() + DEMO_TTL_MS);

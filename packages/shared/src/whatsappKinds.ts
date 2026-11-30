@@ -13,7 +13,7 @@
  * bundles.
  */
 
-export type WhatsAppKindGroup = 'team' | 'candidates' | 'admin';
+export type WhatsAppKindGroup = 'team' | 'candidates' | 'website' | 'admin';
 
 export interface WhatsAppKind {
   key: string;
@@ -29,12 +29,24 @@ export interface WhatsAppKind {
   vars: string[];
   /** The body to submit to Meta (category Utility). Empty for Meta's sample. */
   body: string;
+  /**
+   * Meta's category. Authentication templates are Meta's own wording (the
+   * body above is what Meta writes) with a Copy code button, and are sent
+   * with the code as both the body value and the button's value.
+   */
+  category?: 'utility' | 'authentication';
+  /** The on/off switch's starting position; on unless said otherwise. */
+  defaultOn?: boolean;
   required?: boolean;
 }
+
+/** How long a demo verification code lasts, as the template's footer says. */
+export const OTP_EXPIRY_MINUTES = 10;
 
 export const WHATSAPP_KIND_GROUPS: { id: WhatsAppKindGroup; label: string }[] = [
   { id: 'team', label: 'Alerts to the hiring team' },
   { id: 'candidates', label: 'Messages to candidates' },
+  { id: 'website', label: 'Messages to website visitors' },
   { id: 'admin', label: 'Sent by the admin panel' },
 ];
 
@@ -82,6 +94,21 @@ export const WHATSAPP_KINDS: WhatsAppKind[] = [
     // "Minutes update:" because a body may not open on {{1}}.
     body:
       'Minutes update: {{1}} has used {{2}} of its {{3}} interview minutes this month. Add minutes or change plan at {{4}} to keep interviews running. - Pratibha',
+  },
+  {
+    key: 'demo_otp',
+    group: 'website',
+    label: 'Live demo verification code',
+    to: 'A visitor booking the homepage live demo',
+    when: 'They enter their mobile number; the demo starts only once they type the code back',
+    template: 'pratibha_demo_otp',
+    vars: ['Verification code'],
+    // Meta writes an authentication template's text; this is what it shows.
+    body: `*{{1}}* is your verification code. For your security, do not share this code. This code expires in ${OTP_EXPIRY_MINUTES} minutes.`,
+    category: 'authentication',
+    // Off until Meta approves the template: while on, a demo cannot start
+    // without the code, so an unapproved template would stop every demo.
+    defaultOn: false,
   },
   {
     key: 'test',

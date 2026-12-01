@@ -96,18 +96,19 @@ describe("the live demo's WhatsApp code", () => {
     await expect(claimVerifiedOtp("+919876543210")).resolves.toBeUndefined();
   });
 
-  it("submits the template to Meta itself, and asks for no code until Meta approves it", async () => {
+  it("submits the template to Meta itself, and lets nobody past without a code meanwhile", async () => {
     await settings(true);
     metaStatus = null;
-    expect(await sendDemoOtp("9876543210", null)).toEqual({ required: false, phone: "+919876543210" });
+    await expect(sendDemoOtp("9876543210", null)).rejects.toThrow(/being set up/);
     const submitted = fetchMock.mock.calls.find(([, init]) => init?.method === "POST");
     expect(submitted?.[0]).toBe("https://graph.facebook.com/v23.0/102290129340398/message_templates");
     expect(JSON.parse(String(submitted?.[1]?.body))).toMatchObject({ name: "pratibha_demo_otp", category: "AUTHENTICATION" });
     expect(sent).toHaveLength(0);
+    await expect(assertPhoneVerified("+919876543210")).rejects.toThrow(/verify your mobile/);
 
     __resetDemoOtpReadiness();
     metaStatus = "PENDING";
-    expect((await sendDemoOtp("9876543210", null)).required).toBe(false);
+    await expect(sendDemoOtp("9876543210", null)).rejects.toThrow(/being set up/);
 
     __resetDemoOtpReadiness();
     metaStatus = "APPROVED";

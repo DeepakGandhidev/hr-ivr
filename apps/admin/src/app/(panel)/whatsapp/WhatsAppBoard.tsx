@@ -352,8 +352,8 @@ export function WhatsAppBoard({
                 {t.category === "authentication" && (t.state === "MISSING" || t.state === "REJECTED") && (
                   <div className="notice" style={{ marginTop: 8, display: "grid", gap: 6 }}>
                     <div>
-                      Meta writes verification code templates itself. Create <code>{t.name}</code> (category Authentication,
-                      Copy code button) in one click, or by hand in WhatsApp Manager. Meta shows it as:
+                      Meta writes verification code templates itself. Pratibha submits <code>{t.name}</code> (category
+                      Authentication, Copy code button) on the first live demo, or do it now. Meta shows it as:
                     </div>
                     <code style={{ whiteSpace: "pre-wrap", fontSize: 13 }}>{t.body}</code>
                     <div>

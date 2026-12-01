@@ -1,6 +1,7 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { sealSecret } from "@pratibha/shared/crypto";
 import { __resetSettingsRuntime, startSettings } from "@pratibha/shared/settings-runtime";
+import { __resetDemoOtpReadiness, assertPhoneVerified, claimVerifiedOtp, sendDemoOtp, verifyDemoOtp } from "@/lib/demo-otp";
 
 /** An in-memory demo_otps table, and the one demo_bookings lookup the code makes. */
 const otps: Array<Record<string, any>> = [];
@@ -50,7 +51,16 @@ vi.mock("@/lib/whatsapp", () => ({
   },
 }));
 
-const { sendDemoOtp, verifyDemoOtp, assertPhoneVerified, claimVerifiedOtp } = await import("@/lib/demo-otp");
+// Meta's template list: what the demo asks about before it sends a code.
+let metaStatus: string | null = "APPROVED";
+const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+  if (init?.method === "POST") return new Response(JSON.stringify({ id: "9", status: "PENDING" }), { status: 200 });
+  const data = metaStatus ? [{ name: "pratibha_demo_otp", status: metaStatus, language: "en" }] : [];
+  return new Response(JSON.stringify({ data }), { status: 200 });
+});
+vi.stubGlobal("fetch", fetchMock);
+
+
 
 beforeAll(() => {
   process.env.EMAIL_SECRET_KEY = "e".repeat(64);
@@ -60,12 +70,16 @@ beforeEach(() => {
   sent.length = 0;
   completedPhones.clear();
   sendOk = true;
+  metaStatus = "APPROVED";
+  fetchMock.mockClear();
+  __resetDemoOtpReadiness();
 });
 afterEach(() => __resetSettingsRuntime());
 
 async function settings(otpOn: boolean) {
   const rows = {
     "whatsapp.phone_number_id": "106540352242922",
+    "whatsapp.waba_id": "102290129340398",
     "integrations.whatsapp_token": { sealed: sealSecret("EAAG-token"), last4: "oken" },
     "whatsapp.send.demo_otp": otpOn,
   };
@@ -80,6 +94,25 @@ describe("the live demo's WhatsApp code", () => {
     expect(await sendDemoOtp("98765 43210", "1.2.3.4")).toEqual({ required: false, phone: "+919876543210" });
     expect(sent).toHaveLength(0);
     await expect(claimVerifiedOtp("+919876543210")).resolves.toBeUndefined();
+  });
+
+  it("submits the template to Meta itself, and asks for no code until Meta approves it", async () => {
+    await settings(true);
+    metaStatus = null;
+    expect(await sendDemoOtp("9876543210", null)).toEqual({ required: false, phone: "+919876543210" });
+    const submitted = fetchMock.mock.calls.find(([, init]) => init?.method === "POST");
+    expect(submitted?.[0]).toBe("https://graph.facebook.com/v23.0/102290129340398/message_templates");
+    expect(JSON.parse(String(submitted?.[1]?.body))).toMatchObject({ name: "pratibha_demo_otp", category: "AUTHENTICATION" });
+    expect(sent).toHaveLength(0);
+
+    __resetDemoOtpReadiness();
+    metaStatus = "PENDING";
+    expect((await sendDemoOtp("9876543210", null)).required).toBe(false);
+
+    __resetDemoOtpReadiness();
+    metaStatus = "APPROVED";
+    expect((await sendDemoOtp("9876543210", null)).required).toBe(true);
+    expect(sent).toHaveLength(1);
   });
 
   it("sends a 6-digit code, stores only its hash, and lets exactly one demo through", async () => {

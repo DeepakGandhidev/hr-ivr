@@ -42,7 +42,7 @@ export const WHATSAPP_SWITCH_SETTINGS: SettingDef[] = WHATSAPP_KINDS.filter((k) 
   label: k.label,
   help: `To: ${k.to}. When: ${k.when}.`,
   type: 'bool',
-  default: k.defaultOn ?? true,
+  default: true,
   applies: 'live',
   apps: ['web', 'worker', 'admin'],
 }));

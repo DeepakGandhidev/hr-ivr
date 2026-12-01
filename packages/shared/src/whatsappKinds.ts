@@ -35,8 +35,6 @@ export interface WhatsAppKind {
    * with the code as both the body value and the button's value.
    */
   category?: 'utility' | 'authentication';
-  /** The on/off switch's starting position; on unless said otherwise. */
-  defaultOn?: boolean;
   required?: boolean;
 }
 
@@ -100,15 +98,12 @@ export const WHATSAPP_KINDS: WhatsAppKind[] = [
     group: 'website',
     label: 'Live demo verification code',
     to: 'A visitor booking the homepage live demo',
-    when: 'They enter their mobile number; the demo starts only once they type the code back',
+    when: 'They enter their mobile number; the demo starts only once they type the code back. Asked for once Meta approves the template, which Pratibha submits itself',
     template: 'pratibha_demo_otp',
     vars: ['Verification code'],
     // Meta writes an authentication template's text; this is what it shows.
     body: `*{{1}}* is your verification code. For your security, do not share this code. This code expires in ${OTP_EXPIRY_MINUTES} minutes.`,
     category: 'authentication',
-    // Off until Meta approves the template: while on, a demo cannot start
-    // without the code, so an unapproved template would stop every demo.
-    defaultOn: false,
   },
   {
     key: 'test',

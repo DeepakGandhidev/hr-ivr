@@ -182,9 +182,8 @@ describe("deliverWhatsApp", () => {
     });
   });
 
-  it("sends a verification code with its Copy code button, once switched on", async () => {
-    expect(SETTINGS_BY_KEY["whatsapp.send.demo_otp"]?.default).toBe(false);
-    await connected({ "whatsapp.send.demo_otp": true });
+  it("sends a verification code with its Copy code button", async () => {
+    await connected();
     fetchMock.mockResolvedValueOnce(metaOk());
     const result = await deliverWhatsApp(fakeDb().db, { kind: "demo_otp", to: "+919876543210", params: ["482913"] });
     expect(result.ok).toBe(true);

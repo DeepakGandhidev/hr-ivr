@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import type { AdminUser } from "@pratibha/prisma";
 import { setting } from "@pratibha/shared/settings-runtime";
 import { OTP_EXPIRY_MINUTES, WHATSAPP_KINDS, type WhatsAppKind } from "@pratibha/shared/whatsapp-kinds";
-import { deliverWhatsApp, graphRequest, templateFor, whatsappConfig, type WhatsAppDb } from "@pratibha/shared/whatsapp";
+import { deliverWhatsApp, graphRequest, submitAuthTemplate, templateFor, whatsappConfig, type WhatsAppDb } from "@pratibha/shared/whatsapp";
 import { badRequest } from "@/lib/http";
 import { saveSettings } from "@/lib/settings-admin";
 import { db } from "@/lib/db";
@@ -216,10 +216,8 @@ export async function sendWhatsAppTest(phone: string, kindKey = "test") {
 }
 
 /**
- * Submit an authentication template (the demo's verification code) to Meta
- * for approval. Meta writes the wording itself, so there is nothing to type:
- * the security line, the expiry footer and the Copy code button are the whole
- * template. Approval usually takes minutes.
+ * Submit the verification code template to Meta for approval now, rather
+ * than waiting for the first demo visitor to do it.
  */
 export async function createAuthTemplate(kindKey: string) {
   const kind = WHATSAPP_KINDS.find((k) => k.key === kindKey);
@@ -228,27 +226,14 @@ export async function createAuthTemplate(kindKey: string) {
   if (!config) throw badRequest("WhatsApp is not connected yet.");
   if (!config.wabaId) throw badRequest("Save the WhatsApp Business Account ID first (Connect, above).");
   const { name, language } = templateFor(kind.key);
-  const result = await graphRequest<{ id?: string; status?: string }>(`${encodeURIComponent(config.wabaId)}/message_templates`, config.token, {
-    method: "POST",
-    apiVersion: config.apiVersion,
-    body: {
-      name,
-      language,
-      category: "AUTHENTICATION",
-      components: [
-        { type: "BODY", add_security_recommendation: true },
-        { type: "FOOTER", code_expiration_minutes: OTP_EXPIRY_MINUTES },
-        { type: "BUTTONS", buttons: [{ type: "OTP", otp_type: "COPY_CODE", text: "Copy code" }] },
-      ],
-    },
-  });
+  const result = await submitAuthTemplate(config, name, language, OTP_EXPIRY_MINUTES);
   if (!result.ok) throw badRequest(`Meta did not take ${name}: ${result.error}`);
   const status = (result.data?.status ?? "PENDING").toUpperCase();
   return {
     message:
       status === "APPROVED"
-        ? `Meta approved ${name}. Switch "${kind.label}" on to ask demo visitors for the code.`
-        : `Sent ${name} to Meta (${status}). Once it shows APPROVED here, switch "${kind.label}" on.`,
+        ? `Meta approved ${name}. Demo visitors are asked for the code from now on.`
+        : `Sent ${name} to Meta (${status}). Demo visitors are asked for the code as soon as Meta approves it.`,
   };
 }
 

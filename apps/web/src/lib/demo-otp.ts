@@ -1,7 +1,7 @@
 import { createHash, randomInt, timingSafeEqual } from "node:crypto";
 import { adminPrisma } from "@pratibha/prisma";
 import { AppError, ValidationError } from "@pratibha/shared";
-import { whatsappConfig, whatsappKindEnabled } from "@pratibha/shared/whatsapp";
+import { submitAuthTemplate, templateFor, templateStatus, whatsappConfig, whatsappKindEnabled } from "@pratibha/shared/whatsapp";
 import { OTP_EXPIRY_MINUTES } from "@pratibha/shared/whatsapp-kinds";
 import { normalizePhoneE164 } from "@pratibha/worker/src/ingestion/parser.js";
 import { sendWhatsApp } from "@/lib/whatsapp";
@@ -10,9 +10,11 @@ import { sendWhatsApp } from "@/lib/whatsapp";
  * The live demo's WhatsApp code: proof that the visitor holds the mobile
  * number they book with, before any model call or workspace is spent on them.
  *
- * Asked for only while WhatsApp is connected and "Live demo verification
- * code" is switched on in the admin panel (on once Meta approves the
- * template). Otherwise the demo runs as it did without it.
+ * Asked for once Meta has approved the template, while WhatsApp is connected
+ * and "Live demo verification code" is on in the admin panel. The template is
+ * submitted to Meta by the first demo that finds it missing, so nobody has to
+ * make it by hand. Until it is approved the demo runs without the code, as it
+ * did before.
  *
  * The code is never stored, only a hash of it with the number. A code lasts
  * OTP_EXPIRY_MINUTES, survives a few wrong guesses, and lets one demo through
@@ -26,8 +28,35 @@ const PER_IP_PER_HOUR = 10;
 /** How long a verified number may take to finish booking its demo. */
 const VERIFIED_FOR_MS = 30 * 60_000;
 
-export function demoOtpRequired(): boolean {
-  return whatsappConfig() !== null && whatsappKindEnabled("demo_otp");
+/** Meta's answer is kept a while: an hour once approved, two minutes before. */
+let readiness: { key: string; ready: boolean; until: number } | null = null;
+let submittedAt = 0;
+
+export function __resetDemoOtpReadiness() {
+  readiness = null;
+  submittedAt = 0;
+}
+
+/** Whether demo visitors are asked for a code right now. Never throws. */
+export async function demoOtpRequired(): Promise<boolean> {
+  const config = whatsappConfig();
+  if (!config || !config.wabaId || !whatsappKindEnabled("demo_otp")) return false;
+  const { name, language } = templateFor("demo_otp");
+  const key = `${config.wabaId}:${name}:${language}`;
+  const now = Date.now();
+  if (readiness?.key === key && readiness.until > now) return readiness.ready;
+
+  const status = await templateStatus(config, name, language);
+  if (status.ok && status.data === null && now - submittedAt > 3_600_000) {
+    submittedAt = now;
+    const made = await submitAuthTemplate(config, name, language, OTP_EXPIRY_MINUTES);
+    console.log(made.ok ? `[demo] submitted ${name} to Meta for approval` : `[demo] Meta did not take ${name}: ${made.error}`);
+  } else if (!status.ok) {
+    console.error(`[demo] could not ask Meta about ${name}: ${status.error}`);
+  }
+  const ready = status.ok && status.data === "APPROVED";
+  readiness = { key, ready, until: now + (ready ? 3_600_000 : 120_000) };
+  return ready;
 }
 
 const hashCode = (phone: string, code: string) => createHash("sha256").update(`${phone}:${code}`).digest("hex");
@@ -50,7 +79,7 @@ function phoneOrThrow(raw: string): string {
  */
 export async function sendDemoOtp(rawPhone: string, ip: string | null) {
   const phone = phoneOrThrow(rawPhone);
-  if (!demoOtpRequired()) return { required: false, phone };
+  if (!(await demoOtpRequired())) return { required: false, phone };
 
   // Worth telling them before they wait for a code they cannot use.
   if (await adminPrisma.demoBooking.findFirst({ where: { phone, status: "completed" }, select: { id: true } })) {
@@ -77,6 +106,8 @@ export async function sendDemoOtp(rawPhone: string, ip: string | null) {
 
   const sent = await sendWhatsApp({ kind: "demo_otp", to: phone, params: [code] });
   if (!sent.ok) {
+    // Ask Meta again next time: the template may have been paused or removed.
+    if (sent.status !== "skipped") readiness = null;
     // An unsent code must not count against their resend wait.
     await adminPrisma.demoOtp.delete({ where: { id: otp.id } }).catch(() => {});
     throw new AppError(
@@ -131,13 +162,13 @@ const notVerified = () => new AppError("OTP_REQUIRED", "Please verify your mobil
 
 /** Before booking: the number has a verified code nobody has used yet. */
 export async function assertPhoneVerified(phone: string): Promise<void> {
-  if (!demoOtpRequired()) return;
+  if (!(await demoOtpRequired())) return;
   if (!(await adminPrisma.demoOtp.findFirst({ where: verifiedCode(phone), select: { id: true } }))) throw notVerified();
 }
 
 /** At booking: use the code up, so it books one demo only. */
 export async function claimVerifiedOtp(phone: string): Promise<void> {
-  if (!demoOtpRequired()) return;
+  if (!(await demoOtpRequired())) return;
   const { count } = await adminPrisma.demoOtp.updateMany({ where: verifiedCode(phone), data: { usedAt: new Date() } });
   if (!count) throw notVerified();
 }

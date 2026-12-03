@@ -52,6 +52,34 @@ export function mandateMaxPaise(): number {
   return (Number.isFinite(inr) && inr > 0 ? inr : 15_000) * 100;
 }
 
+/** What one month of a plan costs with GST, in paise: what AutoPay will debit. */
+export function planMonthTotalPaise(priceInr: number): number {
+  return calculateInvoice({
+    lines: [{ description: "", quantity: 1, unitPaise: priceInr * 100 }],
+    sellerState: "same",
+    buyerState: "same",
+  }).totalPaise;
+}
+
+/**
+ * Whether a plan's monthly charge fits UPI AutoPay and card mandates (up to
+ * mandateMaxPaise(), ₹15,000 by default). A plan above it is paid in two
+ * steps: the first month on Cashfree's one-time checkout, which has no such
+ * limit, and renewals against a bank-account (eNACH) mandate.
+ */
+export function overAutopayLimit(totalPaise: number): boolean {
+  return totalPaise > mandateMaxPaise();
+}
+
+/**
+ * The mandate a plan needs: the UPI/card ceiling and every rail when its
+ * month fits, otherwise eNACH alone, authorised for the plan's own month.
+ */
+export function mandateTermsFor(priceInr: number): { maxAmountPaise: number; paymentMethods?: Array<"upi" | "enach" | "card"> } {
+  const month = planMonthTotalPaise(priceInr);
+  return overAutopayLimit(month) ? { maxAmountPaise: month, paymentMethods: ["enach"] } : { maxAmountPaise: mandateMaxPaise() };
+}
+
 /** Activation mandates carry this prefix: their authorisation pays the first month. */
 export const ACTIVATION_PREFIX = "pra_";
 

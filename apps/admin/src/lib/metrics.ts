@@ -99,7 +99,8 @@ export async function workspaceFigures() {
   const period = usagePeriod();
   const [tenants, trial] = await Promise.all([
     db.tenant.findMany({
-      where: { status: { in: LISTED } },
+      // Homepage demo workspaces are not customers.
+      where: { status: { in: LISTED }, isDemo: false },
       include: {
         plan: true,
         subscription: { select: { topUpMinutes: true, topUpScreenings: true } },
@@ -161,7 +162,7 @@ export async function newPayingThisMonth() {
  */
 export async function trialConversion() {
   const [tenants, paidAtCreation] = await Promise.all([
-    db.tenant.findMany({ select: { id: true, status: true } }),
+    db.tenant.findMany({ where: { isDemo: false }, select: { id: true, status: true } }),
     db.activityLog.findMany({
       where: { action: "workspace.created", NOT: { after: { path: ["plan"], equals: "trial" } } },
       select: { targetWorkspaceId: true },

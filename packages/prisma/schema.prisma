@@ -532,6 +532,9 @@ model Tenant {
   /// When the mode last changed. Auto mode only screens arrivals after this,
   /// so switching to auto never retroactively screens the manual queue.
   screeningModeChangedAt DateTime?     @map("screening_mode_changed_at")
+  /// A homepage demo workspace: made by the demo wizard, erased after a day,
+  /// and kept out of the admin panel's workspace lists and figures.
+  isDemo                 Boolean       @default(false) @map("is_demo")
 
   companyProfile CompanyProfile?
   assets         TenantAsset[]
@@ -1656,4 +1659,64 @@ model SitePublish {
 
   @@index([startedAt])
   @@map("site_publishes")
+}
+
+/// One "Try a live demo" booking from the homepage wizard: the visitor plays
+/// the candidate on a role they choose, then calls Pratibha from the phone
+/// they gave. It is the sales lead, so it outlives the demo workspace (erased
+/// after a day) and keeps a snapshot of how the interview went.
+/// Admin connection only.
+model DemoBooking {
+  id          String   @id @default(cuid())
+  /// The visitor's handle on their booking: the wizard polls with it.
+  token       String   @unique
+  name        String
+  email       String
+  /// E.164. Pratibha recognises the visitor by calling from it.
+  phone       String
+  company     String?
+  roleTitle   String   @map("role_title")
+  mustHaves   Json     @default("[]") @map("must_haves")
+  goodToHaves Json     @default("[]") @map("good_to_haves")
+  ip          String?
+  /// started | cv_uploaded | completed | expired
+  status      String   @default("started")
+  tenantId    String?  @map("tenant_id")
+  jobId       String?  @map("job_id")
+  candidateId String?  @map("candidate_id")
+  /// How the call went, copied in before the workspace is erased.
+  callStatus     String? @map("call_status")
+  score          Float?
+  recommendation String?
+  report         Json?
+  createdAt   DateTime @default(now()) @map("created_at")
+  expiresAt   DateTime @map("expires_at")
+
+  @@index([email])
+  @@index([phone])
+  @@index([ip, createdAt])
+  @@index([createdAt])
+  @@map("demo_bookings")
+}
+
+/// A WhatsApp code sent to a live-demo visitor. A demo is booked only for a
+/// number with a verified, unused code from the last half hour.
+model DemoOtp {
+  id         String    @id @default(cuid())
+  /// E.164.
+  phone      String
+  /// sha256 of the phone and the code; the code itself is never stored.
+  codeHash   String    @map("code_hash")
+  ip         String?
+  /// Wrong guesses; the code stops working after a few.
+  attempts   Int       @default(0)
+  createdAt  DateTime  @default(now()) @map("created_at")
+  expiresAt  DateTime  @map("expires_at")
+  verifiedAt DateTime? @map("verified_at")
+  /// The booking it let through; one code, one demo.
+  usedAt     DateTime? @map("used_at")
+
+  @@index([phone, createdAt])
+  @@index([ip, createdAt])
+  @@map("demo_otps")
 }

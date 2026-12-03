@@ -6,7 +6,8 @@ import { nextPeriodEnd } from "@/lib/autopay";
 import { notifyInvoiceIssued, notifyPlanChanged } from "@/lib/billing-emails";
 
 /**
- * One-time Cashfree checkouts: top-ups and plan upgrades, paid there and then
+ * One-time Cashfree checkouts: top-ups, plan upgrades, and the first month of
+ * a plan too big for UPI AutoPay (purpose "activation"), paid there and then
  * on Cashfree's payment page rather than against the mandate (which needs a
  * day's pre-debit notice).
  *
@@ -39,9 +40,11 @@ export async function startCheckout(args: {
   tenantSlug: string;
   customer: { email: string; name?: string | null; phone: string };
   invoice: { id: string; number: string; totalPaise: number };
-  purpose: "top_up" | "plan_change";
+  purpose: "top_up" | "plan_change" | "activation";
   packId?: string;
   planId?: string;
+  /** Where Cashfree returns them, ?order_id= appended. Default: the Subscription page. */
+  returnPath?: string;
 }): Promise<CheckoutStart> {
   const config = cashfreeConfig();
   if (!config) throw new Error("Cashfree is not configured");
@@ -59,22 +62,20 @@ export async function startCheckout(args: {
       ...(args.customer.name ? { customer_name: args.customer.name } : {}),
     },
     order_meta: {
-      return_url: `${appUrl}/${args.tenantSlug}/settings/subscription?order_id=${encodeURIComponent(orderId)}`,
+      return_url: `${appUrl}${args.returnPath ?? `/${args.tenantSlug}/settings/subscription`}?order_id=${encodeURIComponent(orderId)}`,
       notify_url: `${appUrl}/webhook/cashfree`,
     },
     order_note: `Pratibha invoice ${args.invoice.number}`.slice(0, 200),
   });
   if (!order.payment_session_id) throw new Error("Cashfree did not open a payment session");
 
-  await adminPrisma.checkoutOrder.create({
-    data: {
-      tenantId: args.tenantId,
-      invoiceId: args.invoice.id,
-      orderId,
-      purpose: args.purpose,
-      packId: args.packId ?? null,
-      planId: args.planId ?? null,
-    },
+  // One row per invoice: a retry on the same invoice (an activation tried
+  // again) moves the row to the new order rather than adding a second.
+  const row = { orderId, purpose: args.purpose, packId: args.packId ?? null, planId: args.planId ?? null, status: "pending" };
+  await adminPrisma.checkoutOrder.upsert({
+    where: { invoiceId: args.invoice.id },
+    create: { tenantId: args.tenantId, invoiceId: args.invoice.id, ...row },
+    update: row,
   });
 
   return { paymentSessionId: order.payment_session_id, mode: config.mode, orderId };
@@ -135,16 +136,19 @@ export async function applyPaidOrder(orderId: string, payment: { reference: stri
       }
     }
 
-    if (order.purpose === "plan_change" && order.planId) {
-      // From a trial, the purchase starts the first paid period now; from a
-      // paid plan, the upgrade keeps the current period (the price was prorated).
-      const fromTrial = tenant.status === "trial";
+    if ((order.purpose === "plan_change" || order.purpose === "activation") && order.planId) {
+      // From a trial or an unpaid signup, the purchase starts the first paid
+      // period now; from a paid plan, the upgrade keeps the current period
+      // (the price was prorated).
+      const fromTrial = tenant.status === "trial" || tenant.status === "pending_payment";
       await db.subscription.update({
         where: { id: sub.id },
         data: {
           planId: order.planId,
           status: "active",
           ...(fromTrial ? { periodStart: now, periodEnd: nextPeriodEnd(now) } : {}),
+          // The activation invoice was parked as the pending renewal; paid, it is not.
+          ...(sub.renewalInvoiceId === invoice.id ? { renewalInvoiceId: null } : {}),
         },
       });
       await db.tenant.update({
@@ -181,7 +185,12 @@ export async function applyPaidOrder(orderId: string, payment: { reference: stri
     await writeAuditLog(db, {
       tenantId: tenant.id,
       actor: "system",
-      action: order.purpose === "top_up" ? "subscription.top_up_paid" : "subscription.plan_change_paid",
+      action:
+        order.purpose === "top_up"
+          ? "subscription.top_up_paid"
+          : order.purpose === "activation"
+            ? "subscription.activation_paid"
+            : "subscription.plan_change_paid",
       entity: "invoice",
       entityId: invoice.id,
       after: { invoice: invoice.number, totalPaise: invoice.totalPaise, packId: order.packId, planId: order.planId, reference: payment.reference },
@@ -190,8 +199,8 @@ export async function applyPaidOrder(orderId: string, payment: { reference: stri
       tenantId: tenant.id,
       invoiceId: invoice.id,
       planChange:
-        order.purpose === "plan_change" && order.planId
-          ? { fromPlanId: tenant.status === "trial" ? null : tenant.planId, toPlanId: order.planId }
+        order.purpose !== "top_up" && order.planId
+          ? { fromPlanId: tenant.status === "trial" || tenant.status === "pending_payment" ? null : tenant.planId, toPlanId: order.planId }
           : null,
     };
   });

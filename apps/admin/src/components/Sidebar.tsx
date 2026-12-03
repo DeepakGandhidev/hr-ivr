@@ -10,6 +10,7 @@ const LINKS = [
   { href: "/plans", label: "Plans and pricing" },
   { href: "/coupons", label: "Coupons" },
   { href: "/payments", label: "Payments" },
+  { href: "/demos", label: "Demos" },
   { href: "/calls", label: "Calls" },
   { href: "/activity", label: "Activity" },
   { href: "/email", label: "Email" },

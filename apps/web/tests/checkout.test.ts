@@ -32,3 +32,16 @@ describe("phone numbers", () => {
     expect(normalisePhone(undefined)).toBeNull();
   });
 });
+
+describe("plans above the AutoPay limit", () => {
+  it("keeps Starter on UPI AutoPay and moves Growth and Scale to the bank account", async () => {
+    const { mandateTermsFor, overAutopayLimit, planMonthTotalPaise } = await import("@/lib/autopay");
+    expect(planMonthTotalPaise(4999)).toBe(589_882);
+    expect(overAutopayLimit(planMonthTotalPaise(4999))).toBe(false);
+    expect(mandateTermsFor(4999)).toEqual({ maxAmountPaise: 1_500_000 });
+
+    expect(overAutopayLimit(planMonthTotalPaise(12999))).toBe(true);
+    expect(mandateTermsFor(12999)).toEqual({ maxAmountPaise: 1_533_882, paymentMethods: ["enach"] });
+    expect(mandateTermsFor(29999)).toEqual({ maxAmountPaise: 3_539_882, paymentMethods: ["enach"] });
+  });
+});

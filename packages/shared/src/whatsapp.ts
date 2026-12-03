@@ -122,6 +122,8 @@ export interface TemplateMessage {
   language: string;
   /** Body variables, in order: {{1}}, {{2}}, … */
   params: string[];
+  /** An authentication template's code, for its Copy code button. */
+  copyCode?: string;
 }
 
 export interface SendResult {
@@ -147,13 +149,59 @@ export async function sendTemplate(message: TemplateMessage, config: WhatsAppCon
         language: { code: message.language },
         // A template without variables (Meta's hello_world) takes no
         // components; an empty parameter list is refused as a mismatch.
-        ...(params.length ? { components: [{ type: 'body', parameters: params.map((text) => ({ type: 'text', text })) }] } : {}),
+        ...(params.length
+          ? {
+              components: [
+                { type: 'body', parameters: params.map((text) => ({ type: 'text', text })) },
+                // Meta's Copy code button is a URL button underneath, and wants the code again.
+                ...(message.copyCode ? [{ type: 'button', sub_type: 'url', index: '0', parameters: [{ type: 'text', text: message.copyCode }] }] : []),
+              ],
+            }
+          : {}),
       },
     },
   });
   if (!result.ok) return { ok: false, error: result.error };
   const wamid = result.data?.messages?.[0]?.id;
   return wamid ? { ok: true, wamid } : { ok: false, error: 'Meta accepted the request but returned no message id' };
+}
+
+/**
+ * Where a template stands in the business account: Meta's status for that
+ * name and language (APPROVED, PENDING, REJECTED, …), or null when Meta has
+ * no such template.
+ */
+export async function templateStatus(config: WhatsAppConfig, name: string, language: string): Promise<GraphResult<string | null>> {
+  const result = await graphRequest<{ data?: { name: string; status?: string; language?: string }[] }>(
+    `${encodeURIComponent(config.wabaId)}/message_templates?name=${encodeURIComponent(name)}&fields=name,status,language&limit=50`,
+    config.token,
+    { apiVersion: config.apiVersion, timeoutMs: 8_000 }
+  );
+  if (!result.ok) return { ok: false, error: result.error };
+  const match = (result.data?.data ?? []).find((t) => t.name === name && t.language === language);
+  return { ok: true, data: match ? (match.status ?? 'UNKNOWN').toUpperCase() : null };
+}
+
+/**
+ * Ask Meta to approve a verification code template. Meta writes the wording
+ * itself, so this is the whole template: the security line, the expiry
+ * footer and a Copy code button. Approval usually takes minutes.
+ */
+export function submitAuthTemplate(config: WhatsAppConfig, name: string, language: string, expiryMinutes: number) {
+  return graphRequest<{ id?: string; status?: string }>(`${encodeURIComponent(config.wabaId)}/message_templates`, config.token, {
+    method: 'POST',
+    apiVersion: config.apiVersion,
+    body: {
+      name,
+      language,
+      category: 'AUTHENTICATION',
+      components: [
+        { type: 'BODY', add_security_recommendation: true },
+        { type: 'FOOTER', code_expiration_minutes: expiryMinutes },
+        { type: 'BUTTONS', buttons: [{ type: 'OTP', otp_type: 'COPY_CODE', text: 'Copy code' }] },
+      ],
+    },
+  });
 }
 
 // ------------------------------------------------------------------ delivery
@@ -288,7 +336,8 @@ export async function deliverWhatsApp(db: WhatsAppDb, message: OutgoingWhatsApp)
       return { ok: false, status: 'failed', error: 'WhatsApp is not connected yet. Connect it on the admin panel’s WhatsApp page.' };
     }
 
-    const result = await sendTemplate({ to, template, language, params: message.params }, config);
+    const copyCode = WHATSAPP_KINDS_BY_KEY[source]?.category === 'authentication' ? message.params[0] : undefined;
+    const result = await sendTemplate({ to, template, language, params: message.params, ...(copyCode ? { copyCode } : {}) }, config);
     if (result.ok) {
       await finish({ status: 'sent', sentAt: new Date(), wamid: result.wamid });
       return { ok: true, status: 'sent', wamid: result.wamid };

@@ -72,6 +72,8 @@ export interface PaymentProvider {
      * takes its first month in the same checkout that sets up AutoPay.
      */
     firstChargePaise?: number;
+    /** Which rails to offer. Default: UPI AutoPay, eNACH and card. */
+    paymentMethods?: Array<"upi" | "enach" | "card">;
   }): Promise<MandateSetup>;
 
   /** Cancel a mandate. Must be idempotent: a revoked mandate revokes fine. */
@@ -148,7 +150,7 @@ export const cashfreeProvider: PaymentProvider = {
   name: "cashfree",
   canCharge: true,
 
-  async createMandate({ customerEmail, customerName, customerPhone, reference, returnUrl, maxAmountPaise, firstChargePaise }) {
+  async createMandate({ customerEmail, customerName, customerPhone, reference, returnUrl, maxAmountPaise, firstChargePaise, paymentMethods }) {
     if (!customerPhone) throw new Error("A phone number is needed to set up AutoPay");
     const created = await cashfreeRequest<CashfreeSubscription>(
       "POST",
@@ -178,7 +180,7 @@ export const cashfreeProvider: PaymentProvider = {
               // A rupee to prove the instrument, given back.
               authorization_amount: 1,
               authorization_amount_refund: true,
-              payment_methods: ["upi", "enach", "card"],
+              payment_methods: paymentMethods ?? ["upi", "enach", "card"],
             },
         subscription_meta: {
           ...(returnUrl ? { return_url: returnUrl } : {}),

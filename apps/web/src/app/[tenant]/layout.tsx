@@ -5,6 +5,7 @@ import { PAUSED_STATUSES, workspacePausedNotice } from "@/lib/authz";
 import { TenantNav } from "@/components/TenantNav";
 import { ActivateWorkspace } from "@/components/ActivateWorkspace";
 import { gstRatePercent } from "@pratibha/shared";
+import { mandateMaxPaise } from "@/lib/autopay";
 import { copyFor, PORTAL_COPY_PREFIXES } from "@/lib/copy";
 import { CopyProvider } from "@/lib/copy-client";
 import SaarthiChat from "@/components/SaarthiChat";
@@ -56,7 +57,7 @@ export default async function TenantLayout({ children, params }: TenantLayoutPro
   if (member?.tenant.slug === tenant && member.tenant.status === "pending_payment") {
     return (
       <CopyProvider copy={copyFor(PORTAL_COPY_PREFIXES)}>
-        <ActivateWorkspace tenant={tenant} name={member.tenant.name} isOwner={member.role === "owner"} gstRatePercent={gstRatePercent()} />
+        <ActivateWorkspace tenant={tenant} name={member.tenant.name} isOwner={member.role === "owner"} gstRatePercent={gstRatePercent()} autopayLimitPaise={mandateMaxPaise()} />
         {saarthiChat}
       </CopyProvider>
     );

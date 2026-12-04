@@ -30,12 +30,15 @@ export function ActivateWorkspace({
   isOwner,
   gstRatePercent = 18,
   autopayLimitPaise = 1_500_000,
+  trialEnded = false,
 }: {
   tenant: string;
   name: string;
   isOwner: boolean;
   gstRatePercent?: number;
   autopayLimitPaise?: number;
+  /** Here because the free plan ran out, rather than straight from signup. */
+  trialEnded?: boolean;
 }) {
   const t = useCopy();
   const [plans, setPlans] = useState<PublicPlan[]>([]);
@@ -132,7 +135,7 @@ export function ActivateWorkspace({
   return (
     <main className="auth-wrap">
       <div className="auth-card" style={{ maxWidth: 560 }}>
-        <h1 style={{ fontSize: 21 }}>{t("copy.portal.activate.title", { company: name })}</h1>
+        <h1 style={{ fontSize: 21 }}>{trialEnded ? t("copy.portal.activate.trial_ended_title") : t("copy.portal.activate.title", { company: name })}</h1>
         {checking ? (
           <p className="muted">{t("copy.portal.activate.checking")}</p>
         ) : !isOwner ? (
@@ -142,7 +145,7 @@ export function ActivateWorkspace({
         ) : (
           <>
             <p className="muted" style={{ marginBottom: 18 }}>
-              {t("copy.portal.activate.intro")}
+              {trialEnded ? t("copy.portal.activate.trial_ended_intro") : t("copy.portal.activate.intro")}
             </p>
             <form onSubmit={pay} className="stack">
               {error && <div className="notice notice-error">{error}</div>}

@@ -11,8 +11,6 @@ import {
 import { setting, settingText } from "@pratibha/shared/settings-runtime";
 import { currentPlan, currentTrial, trialAllowance } from "@/lib/pricing";
 import { handleApi } from "@/lib/api-errors";
-import { paymentProvider } from "@/lib/payments";
-import { cashfreeConfig } from "@/lib/cashfree";
 import { createConfirmedUser, generateLink, GoTrueError, isEmailTaken, mailerAutoconfirm } from "@/lib/gotrue-admin";
 import { sendSignupConfirmation } from "@/lib/auth-emails";
 
@@ -81,13 +79,9 @@ export async function POST(request: NextRequest) {
     const [starter, trial] = await Promise.all([currentPlan("starter"), currentTrial()]);
     const trialEndsAt = new Date();
     trialEndsAt.setDate(trialEndsAt.getDate() + trialAllowance(trial).days);
-    // Signup is paid (the workspace waits on its first month) once Cashfree is
-    // live, or when PAID_SIGNUP=true turns it on for a sandbox test. Sandbox
-    // keys alone never do it: anyone could "pay" with the sandbox simulator.
-    // Without a gateway that can charge, the free trial stands.
-    const paid =
-      paymentProvider().canCharge &&
-      (cashfreeConfig()?.mode === "production" || process.env.PAID_SIGNUP === "true");
+    // Every signup starts on the free plan: the published trial's length and
+    // allowances (half of Starter). When it ends the workspace waits on payment
+    // (lib/trial.ts), unless they have already bought a plan or set up AutoPay.
 
     try {
       const result = await adminPrisma.$transaction(async (tx) => {
@@ -96,8 +90,8 @@ export async function POST(request: NextRequest) {
             name,
             slug,
             planId: starter?.id ?? PLANS.starter.id,
-            status: paid ? "pending_payment" : "trial",
-            trialEndsAt: paid ? null : trialEndsAt,
+            status: "trial",
+            trialEndsAt,
           },
         });
 

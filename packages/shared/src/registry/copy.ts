@@ -361,6 +361,8 @@ const PORTAL: SettingDef[] = [
   ...section('Portal: activation (unpaid workspace)', 'copy.portal.activate', 'The only screen a workspace sees after sign-up until its first month is paid.', [
     { k: 'title', label: 'Heading', text: 'Activate {company}', vars: ['company'] },
     { k: 'intro', label: 'Explanation (owner)', text: "Choose a plan and pay for the first month. The same step sets up AutoPay, so each month renews on its own after your bank's pre-debit notice. You can change plan or turn AutoPay off any time." },
+    { k: 'trial_ended_title', label: 'Heading (free plan ended)', text: 'Your free plan has ended' },
+    { k: 'trial_ended_intro', label: 'Explanation (free plan ended)', text: 'Your free days with Pratibha are over. Choose a plan to keep hiring: your jobs, candidates and interview reports are all still here, waiting for you.' },
     { k: 'not_owner', label: 'Explanation (not the owner)', text: 'This workspace opens once its owner pays for the first month. Ask them to sign in and finish activation.' },
     { k: 'checking', label: 'Confirming payment', text: 'Confirming your payment with the bank…' },
     { k: 'phone_label', label: 'Phone field', text: 'Mobile number' },

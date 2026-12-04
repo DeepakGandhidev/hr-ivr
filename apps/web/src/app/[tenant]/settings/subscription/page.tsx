@@ -50,6 +50,8 @@ interface Payload {
   retentionDays?: number;
   billingPhone: string | null;
   checkoutStatus: "paid" | "pending" | "failed" | null;
+  /** The 15-day free plan, while the workspace is on it. */
+  freePlan: { days: number; minutes: number; screenings: number; jobs: number; endsAt: string | null } | null;
   /** The plan is above the UPI/card AutoPay limit: AutoPay means the bank account. */
   autopayBankOnly: boolean;
 }
@@ -315,10 +317,32 @@ export default function SubscriptionPage({ params }: { params: { tenant: string 
       <section className="card" style={{ marginBottom: 16 }}>
         <h3 style={{ marginTop: 0 }}>{t("copy.portal.subscription.plan_heading")}</h3>
         <div className="plan-grid">
+          {data.freePlan && (() => {
+            const free = data.freePlan;
+            const left = free.endsAt ? Math.max(0, Math.ceil((new Date(free.endsAt).getTime() - Date.now()) / 86_400_000)) : free.days;
+            return (
+              <div className="plan-card current">
+                <div className="plan-name">{t("copy.portal.subscription.free_plan_name")}</div>
+                <div className="plan-price">
+                  ₹0<span>{t("copy.portal.subscription.free_plan_period", { days: free.days })}</span>
+                </div>
+                <ul className="plan-limits">
+                  <li>{free.minutes} interview minutes</li>
+                  <li>{free.screenings} CV screenings</li>
+                  <li>{free.jobs} {free.jobs === 1 ? "role" : "roles"}</li>
+                </ul>
+                <p className="subtle" style={{ fontSize: 12.5, margin: "6px 0" }}>{t("copy.portal.subscription.free_plan_note")}</p>
+                <span className="badge badge-accent">
+                  {t("copy.portal.subscription.free_plan_left", { days: `${left} ${left === 1 ? "day" : "days"}` })}
+                </span>
+              </div>
+            );
+          })()}
           {data.plans.map((plan) => {
             // Plans on sale are keyed by plan; the workspace may be on an older,
             // grandfathered version of the same one.
-            const current = plan.id === (data.plan?.key ?? subscription.planId);
+            // On the free plan no paid plan is current (the Free card is).
+            const current = !data.freePlan && plan.id === (data.plan?.key ?? subscription.planId);
             return (
               <div key={plan.id} className={`plan-card${current ? " current" : ""}`}>
                 <div className="plan-name">{plan.name}</div>

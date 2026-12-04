@@ -98,7 +98,7 @@ export function statusChip(status: TenantStatus, minutesUsed: number, minutesAll
 }
 
 export function planChip(status: TenantStatus, planName: string): { label: string; tone: "indigo" | "neutral" } {
-  return status === "trial" ? { label: "Trial", tone: "neutral" } : { label: planName, tone: "indigo" };
+  return status === "trial" ? { label: "Free plan", tone: "neutral" } : { label: planName, tone: "indigo" };
 }
 
 export function meterPercent(used: number, allowed: number): number {

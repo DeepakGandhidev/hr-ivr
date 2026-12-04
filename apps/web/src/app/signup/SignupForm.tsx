@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import AuthShell from "@/components/AuthShell";
 import { NavIcon } from "@/components/NavIcons";
+import { track } from "@/lib/gtm";
 import { useCopy, useRichCopy } from "@/lib/copy-client";
 
 /** Mirrors the slug rules the API enforces, so the field cannot produce one it rejects. */
@@ -67,6 +68,10 @@ export default function SignupForm({ passwordMinLength, freeDays = 15 }: { passw
         setError(data.message || t("copy.auth.signup.error_failed"));
         return;
       }
+
+      // GTM: the workspace exists (on the free plan) whether or not the email
+      // confirmation is still to come.
+      track("sign_up", { method: "free_trial" });
 
       // The address still has to be confirmed: the emailed link signs them in
       // and lands on the workspace, so there is nowhere to send them yet.

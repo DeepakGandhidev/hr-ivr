@@ -578,18 +578,18 @@ Pratibha, our AI recruiter.`,
     update: {},
     create: {
       id: 'tpl-mock-invite', tenantId: tenant.id, type: 'interview_invite', isDefault: true,
-      subject: 'Interview invitation for {{job_title}}',
-      bodyMd: `Hi {{candidate_name}},
+      subject: 'Interview invitation for {{jobTitle}}',
+      bodyMd: `Hi {{candidateName}},
 
-You have been shortlisted for the {{job_title}} role at {{company_name}}.
+You have been shortlisted for the {{jobTitle}} role at {{companyName}}.
 
-Please call Pratibha, our AI recruiter, at {{pratibha_number}} during {{call_window}}.
+Please call Pratibha, our AI recruiter, at {{pratibhaNumber}}.
 The call takes about 10–15 minutes.
 
-Your reference code is {{reference_code}}.
+Your reference code is {{referenceCode}}.
 
 Best,  
-{{company_name}}`,
+{{companyName}}`,
     },
   });
 
@@ -598,14 +598,14 @@ Best,
     update: {},
     create: {
       id: 'tpl-mock-rejection', tenantId: tenant.id, type: 'rejection', isDefault: true,
-      subject: 'Update on your application for {{job_title}}',
-      bodyMd: `Hi {{candidate_name}},
+      subject: 'Update on your application for {{jobTitle}}',
+      bodyMd: `Hi {{candidateName}},
 
-Thank you for your interest in the {{job_title}} role. We have decided not to
+Thank you for your interest in the {{jobTitle}} role. We have decided not to
 move forward at this time, and we wish you well with your search.
 
 Best,  
-{{company_name}}`,
+{{companyName}}`,
     },
   });
 
@@ -614,14 +614,13 @@ Best,
     update: {},
     create: {
       id: 'tpl-mock-reminder', tenantId: tenant.id, type: 'reminder', isDefault: true,
-      subject: 'Reminder: your Pratibha interview for {{job_title}}',
-      bodyMd: `Hi {{candidate_name}},
+      subject: 'Reminder: your Pratibha interview for {{jobTitle}}',
+      bodyMd: `Hi {{candidateName}},
 
-A quick reminder that you can call Pratibha at {{pratibha_number}} during
-{{call_window}} to complete your interview for the {{job_title}} role.
+A quick reminder that you can call Pratibha at {{pratibhaNumber}} to complete your interview for the {{jobTitle}} role.
 
 Best,  
-{{company_name}}`,
+{{companyName}}`,
     },
   });
 

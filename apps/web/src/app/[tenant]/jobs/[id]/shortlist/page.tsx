@@ -4,7 +4,9 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { JobShellError, JobTabHeader, JobTabs, useJobSummary } from "@/components/JobShell";
 import Markdown, { sentencesOf } from "@/components/Markdown";
-import ScreeningDetail, { CheckIcon } from "@/components/ScreeningDetail";
+import { NavIcon } from "@/components/NavIcons";
+import ScoreRing from "@/components/ScoreRing";
+import ScreeningDetail from "@/components/ScreeningDetail";
 import Time from "@/components/Time";
 import { plural } from "@/lib/format";
 import { useCopy } from "@/lib/copy-client";
@@ -75,6 +77,14 @@ interface SendResult {
 const nameOf = (c: Candidate) => c.name || c.email || c.phoneE164 || "Unknown";
 const asList = (v: unknown): string[] => (Array.isArray(v) ? v.map(String).filter(Boolean) : []);
 const isActive = (item: ShortlistItem) => !item.removedBy && item.finalState !== "removed";
+
+/** "PS" for Priya Sharma, "P" for priya@…, "?" when there is nothing to go on. */
+function initialsOf(c: Candidate): string {
+  const parts = (c.name ?? "").trim().split(/\s+/).filter(Boolean);
+  if (parts.length >= 2) return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return (c.email ?? "").trim().charAt(0).toUpperCase() || "?";
+}
 
 /**
  * The shortlist: who is waiting for approval, and what happened to the people
@@ -214,126 +224,200 @@ export default function ShortlistPage({ params }: { params: { tenant: string; id
   const perms = summary?.permissions;
   const threshold = summary?.config.scoreThreshold ?? 70;
   const callWindow = summary?.interview.callWindow ?? "any time the line is open";
+  const candidatesHref = `/${tenant}/jobs/${id}/candidates`;
 
   return (
-    <div className="jm">
+    <div className="jm sl">
       <JobTabHeader
         title={t("copy.portal.job.tab_shortlist")}
         intro={t("copy.portal.job.shortlist.intro")}
       />
       <JobTabs active="shortlist" />
 
-      {error && <div className="notice notice-error">{error}</div>}
+      {error && <div className="notice notice-error sl-notice">{error}</div>}
       {message && (
-        <div className="notice notice-success" role="status">
+        <div className="notice notice-success sl-notice" role="status">
           {message}
         </div>
       )}
 
       {shortlists === null ? (
-        <p className="muted">Loading…</p>
-      ) : pendingItems.length > 0 && pending ? (
-        // J41 — waiting for approval
-        <section className="jm-card pending-card" aria-labelledby="pending-title">
-          <div className="card-title-row">
-            <h2 id="pending-title" className="card-title">
-              {t("copy.portal.job.shortlist.pending_heading", { count: plural(pendingItems.length, "candidate") })}
-            </h2>
-            <span className="chip chip-amber">{t("copy.portal.job.shortlist.not_approved_chip")}</span>
+        <div className="sl-decision sl-skeleton" aria-busy="true">
+          <span className="visually-hidden">Loading the shortlist</span>
+          <div className="sl-card">
+            {[0, 1, 2].map((i) => (
+              <div key={i} className="sl-skel-row">
+                <i className="sk-ava" />
+                <i className="sk-line" />
+                <i className="sk-ring" />
+              </div>
+            ))}
           </div>
+          <div className="sl-skel-panel" />
+        </div>
+      ) : pendingItems.length > 0 && pending ? (
+        // J41 — waiting for approval: the list, and beside it the decision
+        <div className="sl-decision">
+          <section className="sl-card sl-pending" aria-labelledby="pending-title">
+            <header className="sl-card-head">
+              <span className="sl-head-ico" aria-hidden="true">
+                <NavIcon name="listChecks" size={18} />
+              </span>
+              <div className="sl-card-head-text">
+                <h2 id="pending-title">
+                  {t("copy.portal.job.shortlist.pending_heading", { count: plural(pendingItems.length, "candidate") })}
+                </h2>
+                <p>Screening suggested them. Approve to let Pratibha interview them; remove anyone you are not sure about.</p>
+              </div>
+              <span className="sl-pill is-warn">
+                <i aria-hidden="true" />
+                {t("copy.portal.job.shortlist.not_approved_chip")}
+              </span>
+            </header>
 
-          <ul className="pending-list">
-            {pendingItems.map((item) => {
-              const c = item.candidate;
-              const latest = c.screenings?.[0];
-              const who = nameOf(c);
-              return (
-                <li key={item.id} className="pending-row">
-                  <div className="pending-row-head">
-                    <Link href={`/${tenant}/candidates/${c.id}`} className="pending-name">
-                      {who}
-                    </Link>
-                    {latest && (
-                      <span className={`chip sm ${latest.score >= threshold ? "chip-green" : "chip-amber"}`}>
-                        Score {latest.score}
-                      </span>
-                    )}
-                    <div className="jm-spacer" />
-                    {latest && (
-                      <button
-                        type="button"
-                        className="btn-link"
-                        onClick={() => setViewing({ who, screening: latest })}
-                        aria-label={`Full screening for ${who}`}
-                      >
-                        Full screening
-                      </button>
-                    )}
-                    {perms?.canEditShortlist && (
-                      <button
-                        type="button"
-                        className="btn-link muted-link"
-                        onClick={() => updateShortlist(item.candidateId, "remove")}
-                        disabled={approving}
-                        aria-label={`Remove ${who} from the shortlist`}
-                      >
-                        Remove
-                      </button>
-                    )}
-                  </div>
-                  <Evidence screening={latest} />
-                  {!c.email && (
-                    <p className="row-warning">{t("copy.portal.job.shortlist.no_email_warning")}</p>
-                  )}
-                  {!c.phoneE164 && (
-                    <p className="row-warning">{t("copy.portal.job.shortlist.no_phone_warning")}</p>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
+            <ul className="sl-list">
+              {pendingItems.map((item) => {
+                const c = item.candidate;
+                const latest = c.screenings?.[0];
+                const who = nameOf(c);
+                return (
+                  <li key={item.id} className="sl-row">
+                    <span className="sl-ava" aria-hidden="true">
+                      {initialsOf(c)}
+                    </span>
+                    <div className="sl-row-main">
+                      <div className="sl-row-head">
+                        <Link href={`/${tenant}/candidates/${c.id}`} className="sl-name">
+                          {who}
+                        </Link>
+                        {c.email && <span className="sl-sub">{c.email}</span>}
+                      </div>
+                      <Evidence screening={latest} />
+                      {!c.email && (
+                        <p className="sl-warn is-bad">
+                          <NavIcon name="email" size={13} />
+                          {t("copy.portal.job.shortlist.no_email_warning")}
+                        </p>
+                      )}
+                      {!c.phoneE164 && (
+                        <p className="sl-warn">
+                          <NavIcon name="calls" size={13} />
+                          {t("copy.portal.job.shortlist.no_phone_warning")}
+                        </p>
+                      )}
+                    </div>
+                    <div className="sl-row-side">
+                      {latest ? (
+                        <>
+                          <ScoreRing score={latest.score} ok={latest.score >= threshold} />
+                          <span className="visually-hidden">Score {latest.score}</span>
+                        </>
+                      ) : (
+                        // The evidence line under the name already says "Not screened yet."; this only keeps the slot's shape.
+                        <span className="sl-dash" aria-hidden="true">
+                          —
+                        </span>
+                      )}
+                      <div className="sl-row-actions">
+                        {latest && (
+                          <button
+                            type="button"
+                            className="sl-link"
+                            onClick={() => setViewing({ who, screening: latest })}
+                            aria-label={`Full screening for ${who}`}
+                          >
+                            Full screening
+                          </button>
+                        )}
+                        {perms?.canEditShortlist && (
+                          <button
+                            type="button"
+                            className="sl-link is-danger"
+                            onClick={() => updateShortlist(item.candidateId, "remove")}
+                            disabled={approving}
+                            aria-label={`Remove ${who} from the shortlist`}
+                          >
+                            Remove
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
 
-          {/* J43 — the one primary action */}
-          <div className="pending-actions">
+          {/* J43 + J44 — the one primary action, with what it does in live values */}
+          <aside className="sl-panel" aria-labelledby="sl-panel-h">
+            <span className="sl-eyebrow" id="sl-panel-h">Your decision</span>
+            <div className="sl-panel-count">
+              <b>{pendingItems.length}</b>
+              <span>{pendingItems.length === 1 ? "candidate waiting" : "candidates waiting"}</span>
+            </div>
+            <WhatApprovalDoes items={pendingItems} callWindow={callWindow} />
             <button
               type="button"
-              className="btn-ink"
+              className="sl-btn sl-btn-amber sl-btn-lg"
               onClick={() => approve(pending)}
               disabled={approving || !perms?.canApproveShortlist}
               title={perms && !perms.canApproveShortlist ? t("copy.portal.job.shortlist.approve_not_allowed") : undefined}
             >
-              {approving
-                ? t("copy.portal.job.shortlist.approving")
-                : t("copy.portal.job.shortlist.approve_button", { count: plural(pendingItems.length, "candidate") })}
+              {approving ? (
+                <>
+                  <span className="sl-spin" aria-hidden="true" />
+                  {t("copy.portal.job.shortlist.approving")}
+                </>
+              ) : (
+                <>
+                  <NavIcon name="check" size={16} />
+                  {t("copy.portal.job.shortlist.approve_button", { count: plural(pendingItems.length, "candidate") })}
+                </>
+              )}
             </button>
-            <Link href={`/${tenant}/jobs/${id}/candidates`} className="link-strong">
+            {perms && !perms.canApproveShortlist && (
+              <p className="sl-panel-note">
+                <NavIcon name="lock" size={13} />
+                {t("copy.portal.job.shortlist.approve_not_allowed")}
+              </p>
+            )}
+            <Link href={candidatesHref} className="sl-btn sl-btn-ghost">
+              <NavIcon name="userPlus" size={15} />
               {t("copy.portal.job.shortlist.add_more")}
             </Link>
-          </div>
-
-          {/* J44 — what approving will do, with live values */}
-          <TransparencyStrip items={pendingItems} callWindow={callWindow} />
-        </section>
+          </aside>
+        </div>
       ) : approved.length > 0 ? (
-        <div className="jm-card quiet-card">
-          <p>
-            {t("copy.portal.job.shortlist.none_waiting")}{" "}
-            <Link href={`/${tenant}/jobs/${id}/candidates`}>{t("copy.portal.job.shortlist.go_to_candidates")}</Link>
-          </p>
+        <div className="sl-quiet">
+          <span className="sl-quiet-ico" aria-hidden="true">
+            <NavIcon name="listChecks" size={20} />
+          </span>
+          <p>{t("copy.portal.job.shortlist.none_waiting")}</p>
+          <Link href={candidatesHref} className="sl-btn sl-btn-line sl-btn-sm">
+            {t("copy.portal.job.shortlist.go_to_candidates")}
+            <NavIcon name="arrowUp" size={13} className="sl-rot" />
+          </Link>
         </div>
       ) : (
-        <div className="jm-card empty">
+        <div className="sl-empty-page">
           <EmptyExplanation tenant={tenant} jobId={id} candidates={jobCandidates} threshold={threshold} />
         </div>
       )}
 
       {/* J45 — previously approved */}
       {approved.length > 0 && (
-        <section aria-labelledby="approved-title">
-          <h2 id="approved-title" className="section-title">
-            {t("copy.portal.job.shortlist.approved_heading")}
-          </h2>
-          <ul className="approved-list">
+        <section className="sl-card sl-hist" aria-labelledby="approved-title">
+          <header className="sl-card-head">
+            <span className="sl-head-ico is-ok" aria-hidden="true">
+              <NavIcon name="check" size={18} />
+            </span>
+            <div className="sl-card-head-text">
+              <h2 id="approved-title">{t("copy.portal.job.shortlist.approved_heading")}</h2>
+              <p>Each approval is recorded with who gave it and when. Invitations and interviews follow from it.</p>
+            </div>
+            <span className="sl-count">{plural(approved.length, "approval")}</span>
+          </header>
+          <ul className="sl-hlist">
             {approved.map((s) => (
               <ApprovedRow
                 key={s.id}
@@ -351,29 +435,40 @@ export default function ShortlistPage({ params }: { params: { tenant: string; id
 
       {/* J46 — only when there is something in it */}
       {removedItems.length > 0 && (
-        <section aria-labelledby="removed-title">
-          <h2 id="removed-title" className="section-title">
-            {t("copy.portal.job.shortlist.removed_heading")}
-          </h2>
-          <ul className="approved-list">
+        <section className="sl-card sl-removed" aria-labelledby="removed-title">
+          <header className="sl-card-head">
+            <span className="sl-head-ico is-mute" aria-hidden="true">
+              <NavIcon name="minus" size={18} />
+            </span>
+            <div className="sl-card-head-text">
+              <h2 id="removed-title">{t("copy.portal.job.shortlist.removed_heading")}</h2>
+              <p>Taken off before approval. They can be added back until the shortlist is approved.</p>
+            </div>
+            <span className="sl-count">{plural(removedItems.length, "candidate")}</span>
+          </header>
+          <ul className="sl-rlist">
             {removedItems.map((item) => {
               const latest = item.candidate.screenings?.[0];
               const who = nameOf(item.candidate);
               return (
-                <li key={item.id} className="approved-row">
-                  <span className="approved-text">
-                    <strong>{who}</strong>
-                    {latest ? ` · score ${latest.score}` : ""}
+                <li key={item.id} className="sl-rrow">
+                  <span className="sl-ava is-mute" aria-hidden="true">
+                    {initialsOf(item.candidate)}
                   </span>
-                  <div className="jm-spacer" />
+                  <div className="sl-rrow-text">
+                    <b>{who}</b>
+                    {item.candidate.email && <span>{item.candidate.email}</span>}
+                  </div>
+                  {latest && <span className={`sl-pill ${latest.score >= threshold ? "is-ok" : "is-warn"}`}>Score {latest.score}</span>}
+                  <span className="sl-spacer" />
                   {perms?.canEditShortlist && (
                     <button
                       type="button"
-                      className="btn-link"
+                      className="sl-btn sl-btn-line sl-btn-sm"
                       onClick={() => updateShortlist(item.candidateId, "add")}
-                      aria-label={`Add ${who} back to the shortlist`}
+                      aria-label={`Add back ${who} to the shortlist`}
                     >
-                      Add back
+                      <NavIcon name="rotate" size={13} /> Add back
                     </button>
                   )}
                 </li>
@@ -404,24 +499,27 @@ export default function ShortlistPage({ params }: { params: { tenant: string; id
  * plain lines rather than checks, because the screening never checked them.
  */
 function Evidence({ screening }: { screening: Screening | undefined }) {
-  if (!screening) return <p className="muted small">Not screened yet.</p>;
+  if (!screening) return <p className="sl-caveat">Not screened yet.</p>;
   const matched = asList(screening.matchedMustHaves).slice(0, 3);
   const caveat = asList(screening.gaps)[0];
 
   if (matched.length > 0) {
     return (
       <>
-        <ul className="evidence">
+        <ul className="sl-evi" aria-label="Matched requirements">
           {matched.map((m, i) => (
             <li key={i}>
-              <CheckIcon />
+              <NavIcon name="check" size={12} />
               <Markdown source={m} inline />
             </li>
           ))}
         </ul>
         {caveat && (
-          <p className="caveat">
-            One caveat: <Markdown source={caveat} inline />
+          <p className="sl-caveat">
+            <NavIcon name="alert" size={13} />
+            <span>
+              One caveat: <Markdown source={caveat} inline />
+            </span>
           </p>
         )}
       </>
@@ -432,15 +530,18 @@ function Evidence({ screening }: { screening: Screening | undefined }) {
   return (
     <>
       {lines.length > 0 && (
-        <ul className="evidence derived" aria-label="From the screening summary">
+        <ul className="sl-evi is-derived" aria-label="From the screening summary">
           {lines.map((l, i) => (
             <li key={i}>{l}</li>
           ))}
         </ul>
       )}
       {caveat && (
-        <p className="caveat">
-          One caveat: <Markdown source={caveat} inline />
+        <p className="sl-caveat">
+          <NavIcon name="alert" size={13} />
+          <span>
+            One caveat: <Markdown source={caveat} inline />
+          </span>
         </p>
       )}
     </>
@@ -448,28 +549,66 @@ function Evidence({ screening }: { screening: Screening | undefined }) {
 }
 
 /**
- * J44 — directly under the approve button, in live values: who the email goes
- * to, and when calls are accepted.
+ * J44 — beside the approve button, in live values: who the email goes to,
+ * when calls are accepted, and who will be left out.
  */
-function TransparencyStrip({ items, callWindow }: { items: ShortlistItem[]; callWindow: string }) {
+function WhatApprovalDoes({ items, callWindow }: { items: ShortlistItem[]; callWindow: string }) {
   const withEmail = items.filter((item) => item.candidate.email);
-  const missing = items.length - withEmail.length;
+  const missingEmail = items.length - withEmail.length;
+  const missingPhone = items.filter((item) => !item.candidate.phoneE164).length;
   const recipients =
     withEmail.length === 1
-      ? `an invitation email goes to ${withEmail[0].candidate.email}`
-      : `invitation emails go to ${plural(withEmail.length, "candidate")}`;
+      ? `An invitation email goes to ${withEmail[0].candidate.email}`
+      : `Invitation emails go to ${plural(withEmail.length, "candidate")}`;
 
   return (
-    <div className="strip" role="note">
-      <span className="strip-text">
-        {withEmail.length > 0
-          ? `On approval, ${recipients} with Pratibha's number and a personal reference code. Calls are accepted ${callWindow}. Nobody is contacted before you approve.`
-          : "Nobody here has an email address, so approving sends no invitation. Nobody is contacted before you approve."}
-        {withEmail.length > 0 && missing > 0 && ` ${plural(missing, "candidate")} without an email address will not be invited.`}
-      </span>
-    </div>
+    <ul className="sl-checks" aria-label="What approving does">
+      <li>
+        <span className="sl-check-ico">
+          <NavIcon name="send" size={14} />
+        </span>
+        <span>
+          {withEmail.length > 0
+            ? `${recipients}, with Pratibha's number and a personal reference code.`
+            : "Nobody here has an email address, so approving sends no invitation."}
+        </span>
+      </li>
+      <li>
+        <span className="sl-check-ico">
+          <NavIcon name="callWindows" size={14} />
+        </span>
+        <span>Calls are accepted {callWindow}.</span>
+      </li>
+      <li>
+        <span className="sl-check-ico">
+          <NavIcon name="lock" size={14} />
+        </span>
+        <span>Nobody is contacted before you approve.</span>
+      </li>
+      {withEmail.length > 0 && missingEmail > 0 && (
+        <li className="is-warn">
+          <span className="sl-check-ico">
+            <NavIcon name="alert" size={14} />
+          </span>
+          <span>{plural(missingEmail, "candidate")} without an email address will not be invited.</span>
+        </li>
+      )}
+      {missingPhone > 0 && (
+        <li className="is-warn">
+          <span className="sl-check-ico">
+            <NavIcon name="calls" size={14} />
+          </span>
+          <span>
+            {plural(missingPhone, "candidate")} without a phone number: Pratibha cannot recognise their call until one is
+            added.
+          </span>
+        </li>
+      )}
+    </ul>
   );
 }
+
+const TONE: Record<string, string> = { green: "is-ok", amber: "is-warn", neutral: "is-mute", clay: "is-bad" };
 
 function ApprovedRow({
   tenant,
@@ -510,26 +649,36 @@ function ApprovedRow({
   const approver = approval?.approver?.name || approval?.approver?.email || "a teammate";
 
   return (
-    <li className="approved-row">
-      <span className="approved-text">
-        {approval ? <Time value={approval.approvedAt} format="date" /> : "Approved"} · approved by {approver} ·{" "}
-        {plural(n, "candidate")}
+    <li className="sl-hrow">
+      <span className="sl-hrow-ico" aria-hidden="true">
+        <NavIcon name="check" size={15} />
       </span>
-      <span className={`chip sm chip-${outcome.tone}`}>{outcome.label}</span>
-      <div className="jm-spacer" />
-      {uninvited > 0 &&
-        (canSend ? (
-          <button type="button" className="btn-line sm" onClick={onSend} disabled={sending}>
-            {sending ? "Sending…" : `Send ${uninvited === 1 ? "invitation" : "invitations"}`}
-          </button>
-        ) : (
-          <span className="muted small">Invitations not sent yet. An admin can send them.</span>
-        ))}
-      {interviewed > 0 && (
-        <Link href={`/${tenant}/jobs/${jobId}/interviews`} className="link-strong">
-          See their reports <span aria-hidden="true">→</span>
-        </Link>
-      )}
+      <div className="sl-hrow-text">
+        <b>{approval ? <>Approved <Time value={approval.approvedAt} format="date" /></> : "Approved"}</b>
+        <span>
+          by {approver} · {plural(n, "candidate")}
+        </span>
+      </div>
+      <span className={`sl-pill ${TONE[outcome.tone] ?? "is-mute"}`}>
+        <i aria-hidden="true" />
+        {outcome.label}
+      </span>
+      <div className="sl-hrow-actions">
+        {uninvited > 0 &&
+          (canSend ? (
+            <button type="button" className="sl-btn sl-btn-line sl-btn-sm" onClick={onSend} disabled={sending}>
+              <NavIcon name="send" size={13} />
+              {sending ? "Sending…" : `Send ${uninvited === 1 ? "invitation" : "invitations"}`}
+            </button>
+          ) : (
+            <span className="sl-hint">Invitations not sent yet. An admin can send them.</span>
+          ))}
+        {interviewed > 0 && (
+          <Link href={`/${tenant}/jobs/${jobId}/interviews`} className="sl-btn sl-btn-soft sl-btn-sm">
+            See their reports <NavIcon name="arrowUp" size={13} className="sl-rot" />
+          </Link>
+        )}
+      </div>
     </li>
   );
 }
@@ -556,11 +705,17 @@ function EmptyExplanation({
   if (candidates.length === 0) {
     return (
       <>
+        <span className="sl-empty-mark" aria-hidden="true">
+          <NavIcon name="userPlus" size={28} />
+        </span>
         <h3>{t("copy.portal.job.shortlist.empty_none_title")}</h3>
         <p>{t("copy.portal.job.shortlist.empty_none_body")}</p>
-        <Link href={`/${tenant}/jobs/${jobId}/candidates`} className="btn-ink" style={{ marginTop: 16 }}>
-          {t("copy.portal.job.shortlist.empty_none_button")}
-        </Link>
+        <div className="sl-empty-actions">
+          <Link href={`/${tenant}/jobs/${jobId}/candidates`} className="sl-btn sl-btn-amber">
+            <NavIcon name="plus" size={15} />
+            {t("copy.portal.job.shortlist.empty_none_button")}
+          </Link>
+        </div>
       </>
     );
   }
@@ -569,19 +724,28 @@ function EmptyExplanation({
     const n = candidates.length;
     return (
       <>
+        <span className="sl-empty-mark" aria-hidden="true">
+          <NavIcon name="sparkles" size={28} />
+        </span>
         <h3>{t("copy.portal.job.shortlist.empty_unscreened_title")}</h3>
         <p>
           {t("copy.portal.job.shortlist.empty_unscreened_body", { waiting: `${plural(n, "candidate")} ${n === 1 ? "is" : "are"}` })}
         </p>
-        <Link href={`/${tenant}/jobs/${jobId}/candidates`} className="btn-ink" style={{ marginTop: 16 }}>
-          {t("copy.portal.job.shortlist.empty_unscreened_button")}
-        </Link>
+        <div className="sl-empty-actions">
+          <Link href={`/${tenant}/jobs/${jobId}/candidates`} className="sl-btn sl-btn-amber">
+            <NavIcon name="sparkles" size={15} />
+            {t("copy.portal.job.shortlist.empty_unscreened_button")}
+          </Link>
+        </div>
       </>
     );
   }
 
   return (
     <>
+      <span className="sl-empty-mark" aria-hidden="true">
+        <NavIcon name="sliders" size={28} />
+      </span>
       <h3>{t("copy.portal.job.shortlist.empty_below_title")}</h3>
       <p>
         {t("copy.portal.job.shortlist.empty_below_body", {
@@ -590,11 +754,12 @@ function EmptyExplanation({
           threshold,
         })}
       </p>
-      <div className="jm-actions" style={{ justifyContent: "center", marginTop: 16 }}>
-        <Link href={`/${tenant}/jobs/${jobId}/edit`} className="btn-ink">
+      <div className="sl-empty-actions">
+        <Link href={`/${tenant}/jobs/${jobId}/edit`} className="sl-btn sl-btn-amber">
+          <NavIcon name="pencil" size={15} />
           {t("copy.portal.job.shortlist.empty_below_edit")}
         </Link>
-        <Link href={`/${tenant}/jobs/${jobId}/candidates`} className="btn-line">
+        <Link href={`/${tenant}/jobs/${jobId}/candidates`} className="sl-btn sl-btn-line">
           {t("copy.portal.job.shortlist.empty_below_review")}
         </Link>
       </div>

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { JobShellError, JobTabHeader, JobTabs, PublishChip, useJobSummary } from "@/components/JobShell";
 import { markdownToPlain } from "@/components/Markdown";
+import { NavIcon } from "@/components/NavIcons";
 import Time from "@/components/Time";
 import { copyText, useToast } from "@/components/Toast";
 import { useCopy } from "@/lib/copy-client";
@@ -39,11 +40,12 @@ interface Job {
 
 type Portal = "naukri" | "linkedin";
 
-const PORTALS: Array<{ key: Portal; name: string; description: string }> = [
-  { key: "naukri", name: "Naukri", description: "A post formatted for Naukri, ready to paste from your own account" },
+const PORTALS: Array<{ key: Portal; name: string; mark: string; description: string }> = [
+  { key: "naukri", name: "Naukri", mark: "N", description: "A post formatted for Naukri, ready to paste from your own account" },
   {
     key: "linkedin",
     name: "LinkedIn",
+    mark: "in",
     description: "A post formatted for LinkedIn, ready to paste from your company page",
   },
 ];
@@ -93,6 +95,13 @@ function buildPost(portal: Portal, job: Job, jd: JobDescription, url: string, pr
     `#hiring #${tag}`,
   ].join("\n");
 }
+
+const HEADLINE: Record<string, string> = {
+  draft: "Not published yet",
+  live: "Live on your job page",
+  live_edited: "Live, showing an older version",
+  archived: "Archived",
+};
 
 /**
  * Where the role is public.
@@ -222,9 +231,52 @@ export default function PublishView({
     ? `https://wa.me/?text=${encodeURIComponent(`${job?.title ?? "We're hiring"} ${whatsappShareText} ${publicUrl}`)}`
     : "";
 
+  // The three things that take a role from draft to shared, read from the
+  // same state as the cards below; nothing here is stored separately.
+  const postedOn = PORTALS.filter((p) => posts.some((x) => x.channel === p.key && x.status === "posted")).map((p) => p.name);
+  const steps = [
+    {
+      title: "Approve a description",
+      detail: approvedJd
+        ? `Version ${approvedJd.version} is approved`
+        : hasDescriptions
+          ? "Waiting for approval in JD Studio"
+          : "Write or generate one in JD Studio",
+      done: Boolean(approvedJd),
+    },
+    {
+      title: "Publish your job page",
+      detail: isPublic ? "Candidates can find and apply" : "One click once a version is approved",
+      done: isPublic,
+    },
+    {
+      title: "Share it",
+      detail: postedOn.length > 0 ? `Posted on ${postedOn.join(" and ")}` : "WhatsApp, Naukri, LinkedIn",
+      done: postedOn.length > 0,
+    },
+  ];
+  const nowIdx = steps.findIndex((s) => !s.done);
+  const initial = (job?.title ?? "").trim().charAt(0).toUpperCase() || "?";
+  // Mirror the public page (j/[jobSlug]/page.tsx): the pay band shows only
+  // when the approved body carries it verbatim, and a missing location is
+  // omitted, not labelled.
+  const band = job?.salaryBand?.trim() ?? "";
+  const previewBand = band && approvedJd?.bodyMd.includes(band) ? band : "";
+  const previewLocation = job?.location?.trim() ?? "";
+  const previewExperience = job?.experienceRange?.trim() ?? "";
+
+  const previewLink =
+    isPublic && publicUrl ? (
+      <a href={publicUrl} target="_blank" rel="noopener noreferrer" className="pb-btn pb-btn-line pb-btn-sm">
+        Open job page
+        <NavIcon name="external" size={13} />
+        <span className="visually-hidden"> (opens in a new tab)</span>
+      </a>
+    ) : undefined;
+
   return (
-    <div className="jm">
-      <JobTabHeader title={t("copy.portal.job.tab_publish")} intro={t("copy.portal.job.publish.intro")} />
+    <div className="jm pb">
+      <JobTabHeader title={t("copy.portal.job.tab_publish")} intro={t("copy.portal.job.publish.intro")} actions={previewLink} />
       <JobTabs active="publish" />
 
       {error && <div className="notice notice-error">{error}</div>}
@@ -238,130 +290,217 @@ export default function PublishView({
         <p className="muted">Loading…</p>
       ) : (
         <>
-          {/* Publishing needs an approved description. Saying so up front beats
-              a button that can only fail. */}
-          {!approvedJd && (
-            <section className="jm-card">
-              <h2 className="card-title">Before you can publish</h2>
-              <p className="muted">
-                {hasDescriptions
-                  ? "This job has a description, but nobody has approved it yet. Approval is what makes a version publishable."
-                  : "This job has no description yet. Write or generate one, then approve it."}
-              </p>
-              <Link href={`/${tenant}/jobs/${id}/jd`} className="btn-ink">
-                {hasDescriptions ? "Review and approve the JD" : "Open JD Studio"}
-              </Link>
-            </section>
-          )}
-
           {/* J50 — one status card */}
-          <section className="jm-card publish-card" aria-labelledby="page-title">
-            <div className="card-title-row">
-              <h2 id="page-title" className="card-title">
-                Your public job page
+          <section className="pb-hero" aria-labelledby="page-title">
+            <div className="pb-hero-main">
+              <div className="pb-state">
+                <PublishChip state={state} />
+                {state === "live" && publishInfo?.publishedAt && (
+                  <span className="pb-since">
+                    Published <Time value={publishInfo.publishedAt} format="date" /> · up to date
+                  </span>
+                )}
+              </div>
+              <h2 id="page-title" className="pb-headline">
+                {HEADLINE[state] ?? HEADLINE.draft}
               </h2>
-              <PublishChip state={state} />
-            </div>
 
-            {state === "draft" && (
-              <div className="publish-status">
-                <span className="muted">Not published yet.</span>
-                {perms?.canPublish && (
+              {/* Publishing needs an approved description. Saying so up front
+                  beats a button that can only fail. */}
+              {!approvedJd && (
+                <div className="pb-alert">
+                  <NavIcon name="alert" size={16} />
+                  <div className="pb-alert-body">
+                    <span>
+                      <b>Before you can publish.</b>{" "}
+                      {hasDescriptions
+                        ? "This job has a description, but nobody has approved it yet. Approval is what makes a version publishable."
+                        : "This job has no description yet. Write or generate one, then approve it."}
+                    </span>
+                    <span className="pb-alert-actions">
+                      <Link href={`/${tenant}/jobs/${id}/jd`} className="pb-btn pb-btn-amber pb-btn-sm">
+                        {hasDescriptions ? "Review and approve the JD" : "Open JD Studio"}
+                      </Link>
+                    </span>
+                  </div>
+                </div>
+              )}
+
+              {state === "draft" && perms?.canPublish && (
+                <div className="pb-actions">
                   <button
                     type="button"
-                    className="btn-ink"
+                    className="pb-btn pb-btn-amber"
                     onClick={publish}
                     disabled={busy !== null || !approvedJd}
                     title={approvedJd ? undefined : "Approve a job description first"}
                   >
+                    <NavIcon name="globe" size={15} />
                     {busy === "publish" ? "Publishing…" : "Publish to your job page"}
                   </button>
-                )}
-              </div>
-            )}
+                </div>
+              )}
 
-            {state === "live" && publishInfo?.publishedAt && (
-              <p className="publish-status muted">
-                Published <Time value={publishInfo.publishedAt} format="date" /> · up to date
-              </p>
-            )}
-
-            {/* J51 — the JD moved on after publishing */}
-            {state === "live_edited" && (
-              <div className="strip strip-amber">
-                <span className="strip-text">
-                  The JD changed on <Time value={publishInfo?.jdChangedAt ?? null} format="date" />. The public page
-                  shows the older version.
-                </span>
-                {perms?.canPublish &&
-                  (latest && !latest.approved ? (
-                    perms.canApproveJd ? (
-                      <span className="strip-actions">
-                        <Link href={`/${tenant}/jobs/${id}/jd`} className="strip-link">
-                          Review changes
-                        </Link>
-                        <button type="button" className="btn-ink sm" onClick={approveAndRepublish} disabled={busy !== null}>
-                          {busy === "publish" ? "Republishing…" : `Approve version ${latest.version} and republish`}
-                        </button>
-                      </span>
-                    ) : (
-                      <span className="muted small">Version {latest.version} needs approval before it can go live.</span>
-                    )
-                  ) : (
-                    <button type="button" className="btn-ink sm" onClick={publish} disabled={busy !== null}>
-                      {busy === "publish" ? "Republishing…" : "Republish"}
-                    </button>
-                  ))}
-              </div>
-            )}
-
-            {isPublic && publicUrl && (
-              <>
-                <div className="link-field">
-                  <span className="link-url" title={publicUrl}>
-                    {publicUrl}
-                  </span>
-                  <div className="link-actions">
-                    <button
-                      type="button"
-                      className="btn-line sm"
-                      onClick={async () =>
-                        toast.show((await copyText(publicUrl)) ? "Link copied" : "Could not copy the link")
-                      }
-                    >
-                      Copy link
-                    </button>
-                    <a href={whatsapp} target="_blank" rel="noopener noreferrer" className="btn-line sm">
-                      Share on WhatsApp<span className="visually-hidden"> (opens in a new tab)</span>
-                    </a>
-                    <a href={publicUrl} target="_blank" rel="noopener noreferrer" className="link-strong">
-                      Preview <span aria-hidden="true">↗</span>
-                      <span className="visually-hidden"> (opens in a new tab)</span>
-                    </a>
+              {/* J51 — the JD moved on after publishing */}
+              {state === "live_edited" && (
+                <div className="pb-alert">
+                  <NavIcon name="alert" size={16} />
+                  <div className="pb-alert-body">
+                    <span>
+                      The JD changed on <Time value={publishInfo?.jdChangedAt ?? null} format="date" />. The public page
+                      shows the older version.
+                    </span>
+                    {perms?.canPublish &&
+                      (latest && !latest.approved ? (
+                        perms.canApproveJd ? (
+                          <span className="pb-alert-actions">
+                            <Link href={`/${tenant}/jobs/${id}/jd`} className="pb-btn pb-btn-line pb-btn-sm">
+                              Review changes
+                            </Link>
+                            <button
+                              type="button"
+                              className="pb-btn pb-btn-amber pb-btn-sm"
+                              onClick={approveAndRepublish}
+                              disabled={busy !== null}
+                            >
+                              {busy === "publish" ? "Republishing…" : `Approve version ${latest.version} and republish`}
+                            </button>
+                          </span>
+                        ) : (
+                          <span className="pb-sub">Version {latest.version} needs approval before it can go live.</span>
+                        )
+                      ) : (
+                        <span className="pb-alert-actions">
+                          <button type="button" className="pb-btn pb-btn-amber pb-btn-sm" onClick={publish} disabled={busy !== null}>
+                            <NavIcon name="rotate" size={14} />
+                            {busy === "publish" ? "Republishing…" : "Republish"}
+                          </button>
+                        </span>
+                      ))}
                   </div>
                 </div>
-                {/* J52 — the public page carries this disclosure above its call to apply. */}
-                <p className="disclosure">
-                  The page tells candidates that the first round is a short telephonic interview with Pratibha, an AI
-                  recruiter, so nothing comes as a surprise.
-                </p>
-              </>
-            )}
+              )}
+
+              {isPublic && publicUrl && (
+                <>
+                  <div className="pb-link">
+                    <span className="pb-link-ico" aria-hidden>
+                      <NavIcon name="link" size={15} />
+                    </span>
+                    <span className="pb-link-url" title={publicUrl}>
+                      {publicUrl}
+                    </span>
+                    <div className="pb-link-actions">
+                      <button
+                        type="button"
+                        className="pb-btn pb-btn-line pb-btn-sm"
+                        onClick={async () =>
+                          toast.show((await copyText(publicUrl)) ? "Link copied" : "Could not copy the link")
+                        }
+                      >
+                        <NavIcon name="copy" size={14} />
+                        Copy link
+                      </button>
+                      <a href={whatsapp} target="_blank" rel="noopener noreferrer" className="pb-btn pb-btn-wa pb-btn-sm">
+                        <NavIcon name="message" size={14} />
+                        Share on WhatsApp<span className="visually-hidden"> (opens in a new tab)</span>
+                      </a>
+                    </div>
+                  </div>
+                  {/* J52 — the public page carries this disclosure above its call to apply. */}
+                  <p className="pb-note">
+                    <NavIcon name="shield" size={14} />
+                    The page tells candidates that the first round is a short telephonic interview with Pratibha, an AI
+                    recruiter, so nothing comes as a surprise.
+                  </p>
+                </>
+              )}
+            </div>
+
+            <aside className="pb-hero-side" aria-label="How candidates see this role">
+              <span className="pb-eyebrow">Your public job page</span>
+              <div className="pb-mini" aria-hidden>
+                <span className="pb-mini-strip" />
+                <div className="pb-mini-top">
+                  <span className="pb-mini-ava">{initial}</span>
+                  <div className="pb-mini-text">
+                    <b>{job.title}</b>
+                  </div>
+                </div>
+                {(previewLocation || previewExperience || previewBand) && (
+                  <div className="pb-mini-chips">
+                    {previewLocation && (
+                      <span>
+                        <NavIcon name="mapPin" size={11} />
+                        {previewLocation}
+                      </span>
+                    )}
+                    {previewExperience && (
+                      <span>
+                        <NavIcon name="calendar" size={11} />
+                        {previewExperience}
+                      </span>
+                    )}
+                    {previewBand && (
+                      <span>
+                        <NavIcon name="wallet" size={11} />
+                        {previewBand}
+                      </span>
+                    )}
+                  </div>
+                )}
+                <span className="pb-mini-cta">
+                  Next steps
+                  <NavIcon name="arrowDown" size={12} />
+                </span>
+              </div>
+              <p className="pb-side-note">
+                {isPublic ? "This is what candidates see when they open your link." : "This is what candidates will see once you publish."}
+              </p>
+            </aside>
+          </section>
+
+          <section className="pb-card pb-steps-card" aria-label="How a role goes public">
+            <ol className="pb-steps" role="list">
+              {steps.map((s, i) => {
+                const now = i === nowIdx;
+                return (
+                  <li
+                    key={s.title}
+                    className={`pb-step${s.done ? " done" : now ? " now" : ""}`}
+                    aria-current={now ? "step" : undefined}
+                  >
+                    <span className="pb-step-n" aria-hidden>
+                      {s.done ? <NavIcon name="check" size={13} /> : i + 1}
+                    </span>
+                    <div className="pb-step-text">
+                      <b>
+                        {s.done && <span className="visually-hidden">Done: </span>}
+                        {s.title}
+                      </b>
+                      <span>{s.detail}</span>
+                    </div>
+                  </li>
+                );
+              })}
+            </ol>
           </section>
 
           {/* J53 — job portals */}
-          <section className="jm-card" aria-labelledby="portals-title">
-            <h2 id="portals-title" className="card-title">
-              Job portals
-            </h2>
+          <section className="pb-card" aria-labelledby="portals-title">
+            <div className="pb-card-head">
+              <h2 id="portals-title">Job portals</h2>
+            </div>
             {!summary.config.portalPosts ? (
-              <p className="muted">
-                Job portal posts are not included in your plan.{" "}
-                <Link href={`/${tenant}/settings/subscription`}>See plans</Link>
+              <p className="pb-upsell">
+                <NavIcon name="lock" size={15} />
+                <span>
+                  Job portal posts are not included in your plan. <Link href={`/${tenant}/settings/subscription`}>See plans</Link>
+                </span>
               </p>
             ) : (
               <>
-                <ul className="portal-list">
+                <ul className="pb-portals" role="list">
                   {PORTALS.map((p) => {
                     const post = posts.find((x) => x.channel === p.key && x.status === "posted");
                     const stale =
@@ -374,34 +513,41 @@ export default function PublishView({
                           ? "Only admins can post this role"
                           : undefined;
                     return (
-                      <li key={p.key} className="portal-row">
-                        <div className="portal-text">
-                          <div className="portal-name">{p.name}</div>
-                          <div className="muted small">{p.description}</div>
+                      <li key={p.key} className="pb-portal">
+                        <div className="pb-portal-top">
+                          <span className={`pb-portal-mark ${p.key}`} aria-hidden>{p.mark}</span>
+                          <div className="pb-portal-text">
+                            <div className="pb-portal-name">{p.name}</div>
+                            <div className="pb-portal-desc">{p.description}</div>
+                          </div>
                         </div>
-                        {post?.postedAt ? (
-                          <span className={`chip sm ${stale ? "chip-amber" : "chip-green"}`}>
-                            Posted <Time value={post.postedAt} format="daymonth" />
-                            {stale && " · JD changed since"}
-                          </span>
-                        ) : (
-                          <span className="chip sm chip-neutral">Not posted yet</span>
-                        )}
-                        <button
-                          type="button"
-                          className="btn-line sm"
-                          onClick={() => copyPost(p.key, p.name)}
-                          disabled={busy !== null || Boolean(disabledReason)}
-                          title={disabledReason}
-                          aria-label={`Copy the ${p.name} post`}
-                        >
-                          {busy === p.key ? "Copying…" : stale ? "Copy updated post" : "Copy post"}
-                        </button>
+                        <div className="pb-portal-foot">
+                          {post?.postedAt ? (
+                            <span className={`pb-chip ${stale ? "amber" : "green"}`}>
+                              Posted <Time value={post.postedAt} format="daymonth" />
+                              {stale && " · JD changed since"}
+                            </span>
+                          ) : (
+                            <span className="pb-chip">Not posted yet</span>
+                          )}
+                          <button
+                            type="button"
+                            className="pb-btn pb-btn-line pb-btn-sm"
+                            onClick={() => copyPost(p.key, p.name)}
+                            disabled={busy !== null || Boolean(disabledReason)}
+                            title={disabledReason}
+                            aria-label={`Copy the ${p.name} post`}
+                          >
+                            <NavIcon name="copy" size={14} />
+                            {busy === p.key ? "Copying…" : stale ? "Copy updated post" : "Copy post"}
+                          </button>
+                        </div>
                       </li>
                     );
                   })}
                 </ul>
-                <p className="card-note">
+                <p className="pb-note">
+                  <NavIcon name="rotate" size={14} />
                   Portals never update themselves. If you edit the JD, copy and paste the post again, and Pratibha will
                   remind you here.
                 </p>

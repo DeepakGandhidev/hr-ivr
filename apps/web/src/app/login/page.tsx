@@ -4,7 +4,8 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
-import ThemeToggle from "@/components/ThemeToggle";
+import AuthShell from "@/components/AuthShell";
+import { NavIcon } from "@/components/NavIcons";
 import { useCopy } from "@/lib/copy-client";
 
 export default function LoginPage() {
@@ -63,27 +64,27 @@ export default function LoginPage() {
   }
 
   return (
-    <main className="auth-wrap">
-      {/* No sidebar on the auth screens, so the toggle floats. */}
-      <ThemeToggle floating />
-      <div className="auth-card">
-        <div style={{ display: "flex", alignItems: "center", gap: 9, marginBottom: 22 }}>
-          <span className="brand-mark">P</span>
-          <strong style={{ fontSize: 15 }}>Pratibha</strong>
-        </div>
+    <AuthShell>
+      <header className="au-head">
+        <h1>{t("copy.auth.login.title")}</h1>
+        <p>{t("copy.auth.login.subtitle")}</p>
+      </header>
 
-        <h1 style={{ fontSize: 21 }}>{t("copy.auth.login.title")}</h1>
-        <p className="muted" style={{ marginBottom: 22 }}>
-          {t("copy.auth.login.subtitle")}
-        </p>
+      <form onSubmit={handleSubmit} className="au-form">
+        {error && (
+          <div className="au-note is-bad" role="alert">
+            <NavIcon name="alert" size={15} />
+            <span>{error}</span>
+          </div>
+        )}
 
-        <form onSubmit={handleSubmit} className="stack">
-          {error && <div className="notice notice-error">{error}</div>}
-
-          <div>
-            <label htmlFor="email">{t("copy.auth.login.email_label")}</label>
+        <div className="au-field">
+          <label htmlFor="email">{t("copy.auth.login.email_label")}</label>
+          <div className="au-input-wrap">
+            <NavIcon name="email" size={16} />
             <input
               id="email"
+              className="au-input"
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
@@ -92,14 +93,20 @@ export default function LoginPage() {
               required
             />
           </div>
+        </div>
 
-          <div>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
-              <label htmlFor="password">{t("copy.auth.login.password_label")}</label>
-              <Link href="/forgot-password" style={{ fontSize: 13 }}>{t("copy.auth.login.forgot_link")}</Link>
-            </div>
+        <div className="au-field">
+          <div className="au-label-row">
+            <label htmlFor="password">{t("copy.auth.login.password_label")}</label>
+            <Link href="/forgot-password" className="au-link-sm">
+              {t("copy.auth.login.forgot_link")}
+            </Link>
+          </div>
+          <div className="au-input-wrap">
+            <NavIcon name="lock" size={16} />
             <input
               id="password"
+              className="au-input"
               type="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
@@ -107,16 +114,26 @@ export default function LoginPage() {
               required
             />
           </div>
+        </div>
 
-          <button type="submit" className="primary" disabled={loading} style={{ width: "100%" }}>
-            {loading ? t("copy.auth.login.submitting") : t("copy.auth.login.submit")}
-          </button>
-        </form>
+        <button type="submit" className="au-btn" disabled={loading}>
+          {loading ? (
+            <>
+              <span className="au-spin" aria-hidden="true" />
+              {t("copy.auth.login.submitting")}
+            </>
+          ) : (
+            <>
+              {t("copy.auth.login.submit")}
+              <NavIcon name="arrowUp" size={16} className="au-arrow" />
+            </>
+          )}
+        </button>
+      </form>
 
-        <p className="muted" style={{ marginTop: 20, textAlign: "center", fontSize: 13 }}>
-          {t("copy.auth.login.no_account")} <Link href="/signup">{t("copy.auth.login.signup_link")}</Link>
-        </p>
-      </div>
-    </main>
+      <p className="au-alt">
+        {t("copy.auth.login.no_account")} <Link href="/signup">{t("copy.auth.login.signup_link")}</Link>
+      </p>
+    </AuthShell>
   );
 }

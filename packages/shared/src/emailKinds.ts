@@ -31,6 +31,7 @@ export const EMAIL_KIND_GROUPS: { id: EmailKindGroup; label: string }[] = [
 export const EMAIL_KINDS: EmailKind[] = [
   // Account
   { key: 'auth_signup_confirm', group: 'account', label: 'Confirm your email', to: 'New sign-up', when: 'Someone signs up, or asks for the link again', required: true },
+  { key: 'auth_team_invite', group: 'account', label: 'Invitation to join a workspace', to: 'The invited person', when: 'An owner or admin invites them from Team, or sends the invite again', required: true },
   { key: 'auth_password_reset', group: 'account', label: 'Reset your password', to: 'The member', when: '"Forgot password?" on the login page', required: true },
   { key: 'auth_email_change_confirm', group: 'account', label: 'Confirm your new email address', to: 'The new address', when: 'A member changes their email in My profile', required: true },
   { key: 'account_email_change_notice', group: 'account', label: 'Email change requested', to: 'The old address', when: 'A member changes their email in My profile' },

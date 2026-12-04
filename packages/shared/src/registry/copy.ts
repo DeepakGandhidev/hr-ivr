@@ -119,6 +119,18 @@ const EMAILS: SettingDef[] = [
       note: 'The greeting is added above it.',
     },
   ]),
+  ...section('Email: invitation to a workspace', 'copy.email.team_invite', 'Sent when an owner or admin invites someone from Team.', [
+    { k: 'subject', label: 'Subject', text: '{inviter} invited you to {workspace} on {product}', vars: ['inviter', 'workspace', 'product'] },
+    {
+      k: 'body',
+      label: 'Body',
+      text:
+        '{inviter} has invited you to join {workspace} on {product} as {role}. To set your password and join, open this link:\n\n{link}\n\n' +
+        'The link works once and expires soon. If it has expired, ask {inviter} to send the invite again, or use "Forgot password?" on the log-in page with this email address.',
+      vars: ['inviter', 'workspace', 'product', 'role', 'link'],
+      note: 'The greeting is added above it.',
+    },
+  ]),
   ...section('Email: reset your password', 'copy.email.password_reset', 'Sent when someone uses "Forgot password?" on the log-in screen.', [
     { k: 'subject', label: 'Subject', text: 'Reset your {product} password', vars: ['product'] },
     {

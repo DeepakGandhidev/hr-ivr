@@ -9,6 +9,8 @@ interface TeamMember {
   email: string;
   name?: string | null;
   role: string;
+  /** Invited but has not signed in yet. */
+  invitePending?: boolean;
 }
 
 const ROLE_ORDER = ["owner", "admin", "reviewer", "viewer"] as const;
@@ -37,6 +39,7 @@ export default function TeamPage({ params }: { params: { tenant: string } }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const [resending, setResending] = useState<string | null>(null);
 
   useEffect(() => {
     fetch(`/api/${tenant}/team`, { cache: "no-store" })
@@ -61,10 +64,33 @@ export default function TeamPage({ params }: { params: { tenant: string } }) {
       setError(data.message || "Failed to invite user");
       return;
     }
-    setMessage("Invitation sent");
+    // The member is added either way; say plainly whether the email went.
+    if (data.invite?.sent === false) {
+      setError(`${email} was added, but the invitation email could not be sent: ${data.invite.error ?? "unknown error"}. Use "Send again" once email is working.`);
+    } else {
+      setMessage(`Invitation sent to ${email}. They set a password from the email and join with this role.`);
+    }
     setEmail("");
     setRole("viewer");
     setMembers((prev) => [...prev, data.user ?? { id: email, email, role }]);
+  }
+
+  async function resend(member: TeamMember) {
+    setResending(member.id);
+    setError(null);
+    setMessage(null);
+    const res = await fetch(`/api/${tenant}/team/${member.id}/invite`, { method: "POST" });
+    const data = await res.json().catch(() => ({}));
+    setResending(null);
+    if (!res.ok) {
+      setError(data.message || "Could not send the invitation");
+      return;
+    }
+    if (data.invite?.sent === false) {
+      setError(`The invitation to ${member.email} could not be sent: ${data.invite.error ?? "unknown error"}.`);
+      return;
+    }
+    setMessage(`Invitation sent again to ${member.email}.`);
   }
 
   // Owners first, then admins, reviewers, viewers; the API order within a role.
@@ -131,6 +157,20 @@ export default function TeamPage({ params }: { params: { tenant: string } }) {
                   <div className="tm-row-text">
                     {member.name && <b>{member.name}</b>}
                     <span>{member.email}</span>
+                    {member.invitePending && (
+                      <span style={{ fontSize: 12, color: "var(--text-muted)" }}>
+                        Invited · not joined yet ·{" "}
+                        <button
+                          type="button"
+                          className="link-button"
+                          style={{ background: "none", border: 0, padding: 0, color: "var(--accent)", fontWeight: 600, cursor: "pointer", fontSize: 12 }}
+                          disabled={resending === member.id}
+                          onClick={() => resend(member)}
+                        >
+                          {resending === member.id ? "Sending…" : "Send again"}
+                        </button>
+                      </span>
+                    )}
                   </div>
                   <span className="tm-pill" data-role={member.role}>
                     <i aria-hidden />
@@ -181,7 +221,7 @@ export default function TeamPage({ params }: { params: { tenant: string } }) {
               {loading ? "Inviting..." : "Invite"}
             </button>
           </form>
-          <p className="tm-invite-note">They sign up with this email and arrive in the workspace with this role.</p>
+          <p className="tm-invite-note">They get an email to set a password, and arrive in this workspace with this role.</p>
           <ul className="tm-role-guide" aria-label="What each role can do">
             <li data-role="admin">
               <i aria-hidden />

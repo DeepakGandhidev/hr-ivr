@@ -5,6 +5,7 @@ import { Action, AppError, can, ForbiddenError, logAuthzDenial, TenantMismatchEr
 import type { User, Tenant, Plan, TrialConfig, PrismaClient } from "@pratibha/prisma";
 import { settingText } from "@pratibha/shared/settings-runtime";
 import { currentTrial } from "@/lib/pricing";
+import { endTrialIfDue, trialHasEnded } from "@/lib/trial";
 
 /**
  * The workspace, with the exact plan version it is on (a price change
@@ -85,6 +86,9 @@ export async function loadTenantContext(
 
   // Suspension pauses sign ins: every request from a member stops here, after
   // the membership check so the notice is only ever shown to members.
+  // A free plan that has just run out ends here, on the request that notices.
+  if (trialHasEnded(found)) found.status = (await endTrialIfDue(found)) as typeof found.status;
+
   if ((PAUSED_STATUSES as readonly string[]).includes(found.status)) {
     throw new WorkspacePausedError();
   }

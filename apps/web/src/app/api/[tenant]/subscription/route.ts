@@ -4,7 +4,7 @@ import { Action } from "@pratibha/shared";
 import { withTenantAuth } from "@/lib/authz";
 import { handleApi } from "@/lib/api-errors";
 import { planView, subscriptionOverview, topUpPacks } from "@/lib/subscription";
-import { currentPlans } from "@/lib/pricing";
+import { currentPlans, trialAllowance } from "@/lib/pricing";
 import { paymentProvider } from "@/lib/payments";
 import { cashfreeConfig } from "@/lib/cashfree";
 import { mandateTermsFor, syncMandate } from "@/lib/autopay";
@@ -125,6 +125,11 @@ export async function GET(
         // Whether this viewer may act, so the page can explain rather than
         // simply fail. The server checks again on every action regardless.
         canManage: ctx.user.role === "owner",
+        // The 15-day free plan, while they are on it: shown as the current plan.
+        freePlan:
+          ctx.tenant.status === "trial"
+            ? { ...trialAllowance(ctx.tenant.trial), endsAt: ctx.tenant.trialEndsAt }
+            : null,
         // The plan's month is above the UPI/card AutoPay limit, so AutoPay
         // here means the bank account (eNACH).
         autopayBankOnly: Boolean(mandateTermsFor(ctx.tenant.plan.priceInr).paymentMethods),

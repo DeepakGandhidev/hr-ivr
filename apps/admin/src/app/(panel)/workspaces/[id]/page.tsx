@@ -94,7 +94,7 @@ export default async function WorkspaceDetailPage({
       {tab !== "overview" && (
         <EditTab tab={tab} tenant={tenant} members={members} canEdit={canEdit} allowance={allowance} usage={usage}
           subscription={<SubscriptionActions ws={ws} ctx={ctx}
-            summary={onTrial ? `Trial · ${num(allowance.minutes)} minutes` : `${tenant.plan.name} · ${inr(tenant.plan.priceInr)} · ${num(tenant.plan.minutes)} minutes`} />} />
+            summary={onTrial ? `Free plan · ${num(allowance.minutes)} minutes` : `${tenant.plan.name} · ${inr(tenant.plan.priceInr)} · ${num(tenant.plan.minutes)} minutes`} />} />
       )}
 
       {tab === "overview" && (
@@ -102,7 +102,7 @@ export default async function WorkspaceDetailPage({
 
       <div className="grid-4">
         <div className="kpi">
-          <div className="kpi-value sm">{onTrial ? "Trial" : `${tenant.plan.name} · ${inr(tenant.plan.priceInr)}`}</div>
+          <div className="kpi-value sm">{onTrial ? "Free plan" : `${tenant.plan.name} · ${inr(tenant.plan.priceInr)}`}</div>
           <div className="kpi-label">
             {onTrial
               ? `Ends ${shortDate(tenant.trialEndsAt)}`
@@ -130,7 +130,7 @@ export default async function WorkspaceDetailPage({
         <div className="card card-pad" style={{ gap: 12 }}>
           <div className="card-title">Subscription</div>
           <SubscriptionActions ws={ws} ctx={ctx}
-            summary={onTrial ? `Trial · ${num(allowance.minutes)} minutes` : `${tenant.plan.name} · ${inr(tenant.plan.priceInr)} · ${num(tenant.plan.minutes)} minutes`} />
+            summary={onTrial ? `Free plan · ${num(allowance.minutes)} minutes` : `${tenant.plan.name} · ${inr(tenant.plan.priceInr)} · ${num(tenant.plan.minutes)} minutes`} />
           <div className="card-row" style={{ fontSize: 13 }}>
             <span className="grow">
               Cashfree AutoPay
@@ -150,7 +150,7 @@ export default async function WorkspaceDetailPage({
           </div>
           <div className="card-foot">
             {onTrial || !sub
-              ? "No invoice until the trial converts."
+              ? "No invoice until the free plan ends."
               : `Next invoice ${inr(tenant.plan.priceInr)} on ${shortDate(sub.periodEnd)} · `}
             {!onTrial && sub && (profile?.gstin
               ? `billed to GSTIN ${profile.gstin}, ${profile.billingState ?? "state not set"} · ${sameState ? "IGST does not apply, CGST plus SGST" : "IGST, the customer is in another state"}`

@@ -53,6 +53,8 @@ interface Payload {
   retentionDays?: number;
   billingPhone: string | null;
   checkoutStatus: "paid" | "pending" | "failed" | null;
+  /** The 15-day free plan, while the workspace is on it. */
+  freePlan: { days: number; minutes: number; screenings: number; jobs: number; endsAt: string | null } | null;
   /** The plan is above the UPI/card AutoPay limit: AutoPay means the bank account. */
   autopayBankOnly: boolean;
 }
@@ -252,6 +254,14 @@ export default function SubscriptionPage({ params }: { params: { tenant: string 
   const screeningsUsed = data.screeningsUsed ?? 0;
   const screeningPct = screeningLimit ? Math.min(100, (screeningsUsed / screeningLimit) * 100) : 0;
   const currentPlanKey = data.plan?.key ?? subscription.planId;
+  // On the free plan, Free is the current plan and no paid plan is.
+  const free = data.freePlan;
+  const freeDaysLeft = free
+    ? free.endsAt
+      ? Math.max(0, Math.ceil((new Date(free.endsAt).getTime() - Date.now()) / 86_400_000))
+      : free.days
+    : 0;
+  const freeLeftText = `${freeDaysLeft} ${freeDaysLeft === 1 ? "day" : "days"}`;
   const methods = data.methods.filter((m) => m.mandateStatus !== "revoked");
   const activeMethod = methods.find((m) => m.mandateStatus === "active") ?? null;
   const billingComplete = !!(data.billingDetails?.legalName && data.billingDetails?.billingAddress && data.billingDetails?.billingState);
@@ -389,10 +399,15 @@ export default function SubscriptionPage({ params }: { params: { tenant: string 
         <aside className="bl-hero-plan">
           <span className="bl-eyebrow">Current plan</span>
           <div className="bl-hero-plan-name">
-            <h2>{data.plan?.name ?? "No plan"}</h2>
-            {onTrial && <span className="bl-chip">Trial</span>}
+            <h2>{free ? t("copy.portal.subscription.free_plan_name") : data.plan?.name ?? "No plan"}</h2>
+            {free ? <span className="bl-chip">{freeLeftText} left</span> : onTrial && <span className="bl-chip">Trial</span>}
           </div>
-          {data.plan && (
+          {free ? (
+            <div className="bl-hero-price">
+              {inr(0)}
+              <span>{t("copy.portal.subscription.free_plan_period", { days: free.days })}</span>
+            </div>
+          ) : data.plan && (
             <div className="bl-hero-price">
               {inr(data.plan.priceInr)}
               <span>/month</span>
@@ -400,7 +415,7 @@ export default function SubscriptionPage({ params }: { params: { tenant: string 
           )}
           <ul className="bl-hero-plan-list">
             <li>
-              <NavIcon name="calendar" size={14} /> {subscription.cancelRequestedAt ? "Ends" : "Renews"} {date(subscription.periodEnd)}
+              <NavIcon name="calendar" size={14} /> {subscription.cancelRequestedAt ? "Ends" : free ? "Free until" : "Renews"} {date(free?.endsAt ?? subscription.periodEnd)}
             </li>
             <li>
               <NavIcon name="subscription" size={14} />
@@ -467,10 +482,42 @@ export default function SubscriptionPage({ params }: { params: { tenant: string 
       <section className="bl-section" id="plans" aria-labelledby="bl-plans-h">
         <h2 id="bl-plans-h" className="visually-hidden">{t("copy.portal.subscription.plan_heading")}</h2>
         <div className="bl-plans">
+          {free && (
+            <article className="bl-plan current" aria-current="true">
+              <span className="bl-plan-ribbon">{t("copy.portal.subscription.current_plan")}</span>
+              <header className="bl-plan-head">
+                <h3>{t("copy.portal.subscription.free_plan_name")}</h3>
+                <div className="bl-plan-price">
+                  <strong>{inr(0)}</strong>
+                  <span>{t("copy.portal.subscription.free_plan_period", { days: free.days })}</span>
+                </div>
+              </header>
+              <ul className="bl-plan-limits">
+                <li>
+                  <NavIcon name="callWindows" size={15} />
+                  <b>{free.minutes.toLocaleString("en-IN")}</b> interview minutes
+                </li>
+                <li>
+                  <NavIcon name="templates" size={15} />
+                  <b>{free.screenings.toLocaleString("en-IN")}</b> CV screenings
+                </li>
+                <li>
+                  <NavIcon name="jobs" size={15} />
+                  <b>{free.jobs}</b> {free.jobs === 1 ? "role" : "roles"}
+                </li>
+              </ul>
+              <p className="subtle" style={{ fontSize: 12.5, margin: "0 0 8px" }}>{t("copy.portal.subscription.free_plan_note")}</p>
+              <footer className="bl-plan-foot">
+                <span className="bl-plan-current">
+                  <NavIcon name="check" size={14} /> {t("copy.portal.subscription.free_plan_left", { days: freeLeftText })}
+                </span>
+              </footer>
+            </article>
+          )}
           {data.plans.map((plan) => {
             // Plans on sale are keyed by plan; the workspace may be on an older,
             // grandfathered version of the same one.
-            const current = plan.id === currentPlanKey;
+            const current = !free && plan.id === currentPlanKey;
             const direction = onTrial ? "buy" : current ? "current" : data.plan && plan.priceInr > data.plan.priceInr ? "upgrade" : "downgrade";
             return (
               <article key={plan.id} className={`bl-plan${current ? " current" : ""}`} aria-current={current ? "true" : undefined}>

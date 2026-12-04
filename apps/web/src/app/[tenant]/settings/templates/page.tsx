@@ -302,7 +302,7 @@ export default function TemplatesPage({ params }: { params: { tenant: string } }
           <div className="tp-list-note">
             <NavIcon name="alert" size={14} />
             <span>
-              Invites go out automatically. Rejections and reminders are drafts for the email dialog on a candidate's
+              Invites go out automatically. Rejections and reminders are drafts for the email dialog on a candidate&apos;s
               profile, where you can still edit them before sending.
             </span>
           </div>

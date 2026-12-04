@@ -4,6 +4,7 @@ import { useCallback, useRef, useState } from "react";
 // Subpath import, not the package barrel: this is a client component and the
 // barrel would bring zod into the browser bundle.
 import { MAX_CV_UPLOAD_FILES, planCvUploadBatches } from "@pratibha/shared/limits";
+import { NavIcon } from "@/components/NavIcons";
 import { noun, plural } from "@/lib/format";
 
 /**
@@ -202,48 +203,64 @@ export default function AddCandidates({
 
   if (!open) {
     return (
-      <button className="primary" onClick={() => setOpen(true)}>
-        Add candidates
+      <button type="button" className="ac-open" onClick={() => setOpen(true)}>
+        <NavIcon name="userPlus" size={16} /> Add candidates
       </button>
     );
   }
 
   return (
-    <div className="card" style={{ marginBottom: 16 }}>
-      <div className="row" style={{ marginBottom: 14 }}>
-        <strong>Add candidates</strong>
-        <div className="row" style={{ gap: 6, marginLeft: 12 }}>
+    // `card` stays on the root: the job header gives a card in its actions slot the full row.
+    <div className="card ac-panel">
+      <div className="ac-head">
+        <span className="ac-ico" aria-hidden="true">
+          <NavIcon name="userPlus" size={18} />
+        </span>
+        <div className="ac-head-text">
+          <strong>Add candidates</strong>
+          <span>Upload CVs or type one person in. Screening scores them against this job&apos;s must-haves.</span>
+        </div>
+        <div className="ac-modes" role="group" aria-label="How to add">
           <button
-            className={`sm${mode === "upload" ? " primary" : ""}`}
+            type="button"
+            aria-pressed={mode === "upload"}
             onClick={() => { setMode("upload"); setResults(null); }}
             disabled={busy}
           >
-            Upload CVs
+            <NavIcon name="upload" size={14} /> Upload CVs
           </button>
           <button
-            className={`sm${mode === "manual" ? " primary" : ""}`}
+            type="button"
+            aria-pressed={mode === "manual"}
             onClick={() => { setMode("manual"); setResults(null); }}
             disabled={busy}
           >
-            Type in details
+            <NavIcon name="pencil" size={14} /> Type in details
           </button>
         </div>
         <button
-          className="ghost sm"
-          style={{ marginLeft: "auto" }}
+          type="button"
+          className="ac-close"
+          aria-label="Close"
+          title="Close"
           onClick={() => { setOpen(false); reset(); }}
           disabled={busy}
         >
-          Close
+          <NavIcon name="xcircle" size={18} />
         </button>
       </div>
 
-      {error && <div className="notice notice-error" style={{ marginBottom: 14 }}>{error}</div>}
+      {error && (
+        <div className="ac-error" role="alert">
+          <NavIcon name="alert" size={15} />
+          {error}
+        </div>
+      )}
 
       {mode === "upload" ? (
         <>
           <div
-            className={`dropzone${dragging ? " dropzone-active" : ""}`}
+            className={`ac-drop${dragging ? " is-active" : ""}`}
             onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
             onDragLeave={() => setDragging(false)}
             onDrop={(e) => {
@@ -261,10 +278,13 @@ export default function AddCandidates({
               }
             }}
           >
+            <span className="ac-drop-ico" aria-hidden="true">
+              <NavIcon name="upload" size={22} />
+            </span>
             <strong>Drop CVs here, or click to choose</strong>
-            <span className="subtle">
-              PDF or plain text, up to {MAX_CV_UPLOAD_FILES} CVs at a time, 15MB each.
-              Select a whole folder for a bulk import.
+            <span>
+              PDF or plain text, up to {MAX_CV_UPLOAD_FILES} CVs at a time, 15MB each. Select a whole folder for a bulk
+              import.
             </span>
           </div>
           <input
@@ -277,20 +297,22 @@ export default function AddCandidates({
           />
 
           {files.length > 0 && (
-            <div style={{ marginTop: 14 }}>
-              <div className="row" style={{ marginBottom: 8 }}>
-                <span className="subtle">{plural(files.length, "file")} ready</span>
-                <button className="ghost sm" onClick={() => setFiles([])} disabled={busy}>
+            <div className="ac-files">
+              <div className="ac-files-head">
+                <b>{plural(files.length, "file")} ready</b>
+                <button type="button" className="ac-link" onClick={() => setFiles([])} disabled={busy}>
                   Clear
                 </button>
               </div>
-              <ul className="file-list">
+              <ul className="ac-file-list">
                 {files.map((file) => (
                   <li key={`${file.name}:${file.size}`}>
-                    <span>{file.name}</span>
-                    <span className="subtle">{formatBytes(file.size)}</span>
+                    <NavIcon name="templates" size={15} />
+                    <span className="ac-file-name">{file.name}</span>
+                    <span className="ac-file-size">{formatBytes(file.size)}</span>
                     <button
-                      className="ghost sm"
+                      type="button"
+                      className="ac-file-x"
                       disabled={busy}
                       aria-label={`Remove ${file.name}`}
                       onClick={() =>
@@ -299,7 +321,7 @@ export default function AddCandidates({
                         )
                       }
                     >
-                      ✕
+                      <NavIcon name="xcircle" size={16} />
                     </button>
                   </li>
                 ))}
@@ -307,8 +329,8 @@ export default function AddCandidates({
             </div>
           )}
 
-          <div className="row" style={{ marginTop: 14 }}>
-            <button className="primary" onClick={uploadFiles} disabled={busy || files.length === 0}>
+          <div className="ac-actions">
+            <button type="button" className="ac-btn ac-btn-amber" onClick={uploadFiles} disabled={busy || files.length === 0}>
               {progress
                 ? `Importing ${progress.done} of ${progress.total}…`
                 : busy
@@ -318,39 +340,47 @@ export default function AddCandidates({
                     : "Add candidate"}
             </button>
             {progress && (
-              <span className="subtle" role="status" aria-live="polite">
+              <span className="ac-hint" role="status" aria-live="polite">
                 {progress.done} of {progress.total} read. Large PDFs take a moment each.
               </span>
             )}
           </div>
+          {progress && (
+            <div className="ac-progress" aria-hidden="true">
+              <i style={{ width: `${Math.round((progress.done / Math.max(1, progress.total)) * 100)}%` }} />
+            </div>
+          )}
         </>
       ) : (
-        <form onSubmit={submitManual} className="stack">
-          <div className="grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))" }}>
-            <div>
-              <label htmlFor="cand-name">Name</label>
+        <form onSubmit={submitManual} className="ac-form">
+          <div className="ac-grid">
+            <div className="ac-field">
+              <label htmlFor="ac-name">Name</label>
               <input
-                id="cand-name"
+                id="ac-name"
+                className="ac-input"
                 type="text"
                 value={manual.name}
                 onChange={(e) => setManual({ ...manual, name: e.target.value })}
                 placeholder="Priya Sharma"
               />
             </div>
-            <div>
-              <label htmlFor="cand-email">Email</label>
+            <div className="ac-field">
+              <label htmlFor="ac-email">Email</label>
               <input
-                id="cand-email"
+                id="ac-email"
+                className="ac-input"
                 type="email"
                 value={manual.email}
                 onChange={(e) => setManual({ ...manual, email: e.target.value })}
                 placeholder="priya@example.com"
               />
             </div>
-            <div>
-              <label htmlFor="cand-phone">Phone</label>
+            <div className="ac-field">
+              <label htmlFor="ac-phone">Phone</label>
               <input
-                id="cand-phone"
+                id="ac-phone"
+                className="ac-input"
                 type="text"
                 value={manual.phone}
                 onChange={(e) => setManual({ ...manual, phone: e.target.value })}
@@ -358,54 +388,53 @@ export default function AddCandidates({
               />
             </div>
           </div>
-          <div>
-            <label htmlFor="cand-notes">CV text or notes</label>
+          <div className="ac-field">
+            <label htmlFor="ac-notes">CV text or notes</label>
             <textarea
-              id="cand-notes"
+              id="ac-notes"
+              className="ac-input ac-area"
               rows={5}
               value={manual.notes}
               onChange={(e) => setManual({ ...manual, notes: e.target.value })}
               placeholder="Paste the CV text here. Screening scores this against the job's must-haves, so the more you paste the better the score."
             />
           </div>
-          <div className="row">
-            <button className="primary" type="submit" disabled={busy}>
+          <div className="ac-actions">
+            <button className="ac-btn ac-btn-amber" type="submit" disabled={busy}>
               {busy ? "Adding…" : "Add candidate"}
             </button>
-            <span className="subtle">
-              A phone number is what makes this candidate callable for an interview.
+            <span className="ac-hint">
+              <NavIcon name="calls" size={13} /> A phone number is what makes this candidate callable for an interview.
             </span>
           </div>
         </form>
       )}
 
       {results && results.length > 0 && (
-        <div style={{ marginTop: 16 }}>
+        <div className="ac-results">
           {summary && (
-            <div
-              className={`notice ${summary.failed > 0 ? "notice-error" : "notice-success"}`}
-              style={{ marginBottom: 10 }}
-            >
+            <div className={`ac-summary ${summary.failed > 0 ? "is-bad" : "is-ok"}`} role="status">
+              <NavIcon name={summary.failed > 0 ? "alert" : "check"} size={15} />
               {describe(summary)}
             </div>
           )}
-          <div className="table-wrap">
-            <table>
+          <div className="ac-table-wrap">
+            <table className="ac-table">
               <thead>
                 <tr>
-                  <th style={{ paddingTop: 12 }}>File</th>
-                  <th>Result</th>
-                  <th>Parsed as</th>
+                  <th scope="col">File</th>
+                  <th scope="col">Result</th>
+                  <th scope="col">Parsed as</th>
                 </tr>
               </thead>
               <tbody>
                 {results.map((result, i) => (
                   <tr key={`${result.filename}-${i}`}>
-                    <td>{result.filename}</td>
+                    <td className="ac-td-file">{result.filename}</td>
                     <td>
-                      <span className={`badge ${resultClass(result)}`}>{resultLabel(result)}</span>
+                      <span className={`ac-badge is-${resultTone(result)}`}>{resultLabel(result)}</span>
                     </td>
-                    <td className="subtle">
+                    <td className="ac-td-parsed">
                       {result.status === "failed"
                         ? result.error
                         : result.parseFailed
@@ -434,11 +463,11 @@ function resultLabel(result: IngestResult): string {
   return result.status === "merged" ? "merged into existing" : "added";
 }
 
-function resultClass(result: IngestResult): string {
-  if (result.status === "failed") return "badge-danger";
-  if (result.parseFailed) return "badge-warning";
-  if (result.status === "merged") return "badge-accent";
-  return "badge-success";
+function resultTone(result: IngestResult): "bad" | "warn" | "merge" | "ok" {
+  if (result.status === "failed") return "bad";
+  if (result.parseFailed) return "warn";
+  if (result.status === "merged") return "merge";
+  return "ok";
 }
 
 /**

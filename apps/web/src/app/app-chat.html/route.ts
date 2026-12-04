@@ -32,7 +32,7 @@ export function GET() {
   }
   button {
     font: inherit; font-weight: 600; margin-top: 12px; padding: 10px 20px;
-    border: 0; border-radius: 10px; background: #4f46e5; color: #fff;
+    border: 0; border-radius: 10px; background: #0D9488; color: #fff;
   }
 </style>
 </head>

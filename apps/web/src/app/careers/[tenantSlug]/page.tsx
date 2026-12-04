@@ -1,5 +1,9 @@
+import type { Metadata } from "next";
+import { cache } from "react";
 import Link from "next/link";
 import { adminPrisma } from "@pratibha/prisma";
+import { NavIcon } from "@/components/NavIcons";
+import ThemeToggle from "@/components/ThemeToggle";
 import { copyText } from "@/lib/copy";
 import "@/app/jobs-module.css";
 
@@ -18,10 +22,11 @@ const PAUSED = ["suspended", "deleted_pending", "deleted", "pending_payment"];
  * Public, so no session and no tenant context: like the job page, this read
  * uses the unfiltered client and is narrowed to exactly what a careers page
  * shows. Open, published, not archived; never drafts or candidate data.
+ * Wrapped in React's cache() so the metadata and the page share one query.
  */
-export default async function CareersPage({ params }: PageProps) {
-  const tenant = await adminPrisma.tenant.findUnique({
-    where: { slug: params.tenantSlug },
+const loadTenant = cache((tenantSlug: string) =>
+  adminPrisma.tenant.findUnique({
+    where: { slug: tenantSlug },
     select: {
       name: true,
       slug: true,
@@ -37,67 +42,111 @@ export default async function CareersPage({ params }: PageProps) {
         select: { slug: true, title: true, location: true, experienceRange: true },
       },
     },
-  });
+  })
+);
+
+const roleCount = (n: number) => `${n} ${n === 1 ? "open role" : "open roles"}`;
+
+/** Browser tab and link previews name the company, not the product. */
+export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
+  const tenant = await loadTenant(params.tenantSlug);
+  if (!tenant || tenant.status === "deleted") return { title: copyText("copy.public.careers.not_found") };
+  const title = `${tenant.name} · ${copyText("copy.public.careers.subtitle")}`;
+  const open = PAUSED.includes(tenant.status) ? 0 : tenant.jobs.length;
+  const description = tenant.companyProfile?.description || roleCount(open);
+  return { title, description, openGraph: { title, description, type: "website" } };
+}
+
+const POWERED_BY = (
+  <footer className="pj-foot">
+    Hiring powered by <b>Pratibha</b>
+  </footer>
+);
+
+export default async function CareersPage({ params }: PageProps) {
+  const tenant = await loadTenant(params.tenantSlug);
 
   if (!tenant || tenant.status === "deleted") {
     return (
-      <main style={{ maxWidth: 720, margin: "48px auto", padding: 24 }}>
-        <p>{copyText("copy.public.careers.not_found")}</p>
-      </main>
+      <div className="pj">
+        <main className="pj-page">
+          <section className="pj-empty">
+            <span className="pj-empty-ico" aria-hidden>
+              <NavIcon name="building" size={22} />
+            </span>
+            <h1>{copyText("copy.public.careers.not_found")}</h1>
+          </section>
+        </main>
+        {POWERED_BY}
+      </div>
     );
   }
 
   const paused = PAUSED.includes(tenant.status);
   const jobs = paused ? [] : tenant.jobs;
+  const logoUrl = tenant.companyProfile?.logoAssetId ? `/api/public/${tenant.slug}/logo` : null;
+  const initial = tenant.name.trim().charAt(0).toUpperCase() || "?";
 
   return (
-    <main style={{ maxWidth: 720, margin: "48px auto", padding: 24 }}>
-      <header style={{ display: "flex", gap: 16, alignItems: "center", marginBottom: 16 }}>
-        {tenant.companyProfile?.logoAssetId ? (
-          // The public logo route exposes only the pinned logo.
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            src={`/api/public/${tenant.slug}/logo`}
-            alt={tenant.name}
-            style={{ maxWidth: 120, maxHeight: 72, objectFit: "contain", background: "#FFFFFF", borderRadius: 8 }}
-          />
-        ) : null}
-        <div>
-          <h1 style={{ margin: 0 }}>{tenant.name}</h1>
-          <p style={{ color: "var(--text-muted)", margin: "4px 0 0" }}>{copyText("copy.public.careers.subtitle")}</p>
-        </div>
+    <div className="pj">
+      <header className="pj-top">
+        {/* The hero right below carries the name and the Careers label, so the
+            bar shows the mark alone. */}
+        <span className="pj-brand">
+          {logoUrl ? (
+            // The public logo route exposes only the pinned logo.
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={logoUrl} alt={tenant.name} className="pj-logo" />
+          ) : (
+            <span className="pj-logo-fallback" aria-hidden>{initial}</span>
+          )}
+        </span>
+        <ThemeToggle />
       </header>
 
-      {tenant.companyProfile?.description && (
-        <p style={{ color: "var(--text-muted)", lineHeight: 1.6 }}>{tenant.companyProfile.description}</p>
-      )}
-
-      <hr style={{ border: 0, borderTop: "1px solid var(--border)", margin: "24px 0" }} />
-
-      <h2 style={{ fontSize: 18, margin: "0 0 12px" }}>{copyText("copy.public.careers.open_roles")}</h2>
-      {jobs.length === 0 ? (
-        <p style={{ color: "var(--text-muted)" }}>
-          {paused ? copyText("copy.public.careers.paused") : copyText("copy.public.careers.no_roles", { company: tenant.name })}
-        </p>
-      ) : (
-        <ul style={{ listStyle: "none", padding: 0, margin: 0, display: "flex", flexDirection: "column", gap: 10 }}>
-          {jobs.map((j) => (
-            <li key={j.slug}>
-              <Link
-                href={`/j/${j.slug}`}
-                style={{ display: "block", padding: "14px 16px", border: "1px solid var(--border)", borderRadius: 10, textDecoration: "none", color: "inherit" }}
-              >
-                <strong>{j.title}</strong>
-                {(j.location || j.experienceRange) && (
-                  <span style={{ display: "block", color: "var(--text-muted)", fontSize: 13, marginTop: 2 }}>
-                    {[j.location, j.experienceRange].filter(Boolean).join(" · ")}
-                  </span>
-                )}
-              </Link>
+      <main className="pj-page">
+        <section className="pj-hero" aria-labelledby="pj-title">
+          <span className="pj-eyebrow">{copyText("copy.public.careers.subtitle")}</span>
+          <h1 id="pj-title" className="pj-title">{tenant.name}</h1>
+          {tenant.companyProfile?.description && <p className="pj-hero-sub">{tenant.companyProfile.description}</p>}
+          <ul className="pj-facts" aria-label="Summary" role="list">
+            <li>
+              <NavIcon name="jobs" size={14} />
+              {roleCount(jobs.length)}
             </li>
-          ))}
-        </ul>
-      )}
-    </main>
+          </ul>
+        </section>
+
+        <section aria-labelledby="pj-roles-h" className="pj-roles-sec">
+          <h2 id="pj-roles-h" className="pj-sec-title">{copyText("copy.public.careers.open_roles")}</h2>
+          {jobs.length === 0 ? (
+            <p className="pj-card pj-muted">
+              {paused ? copyText("copy.public.careers.paused") : copyText("copy.public.careers.no_roles", { company: tenant.name })}
+            </p>
+          ) : (
+            <ul className="pj-roles" role="list">
+              {jobs.map((j) => (
+                <li key={j.slug}>
+                  <Link href={`/j/${j.slug}`} className="pj-role">
+                    <span className="pj-role-ava" aria-hidden>{j.title.trim().charAt(0).toUpperCase() || "?"}</span>
+                    <span className="pj-role-text">
+                      <b>{j.title}</b>
+                      {(j.location || j.experienceRange) && (
+                        <span>{[j.location, j.experienceRange].filter(Boolean).join(" · ")}</span>
+                      )}
+                    </span>
+                    <span className="pj-role-arrow" aria-hidden>
+                      <NavIcon name="external" size={16} />
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      </main>
+
+      {POWERED_BY}
+    </div>
   );
 }

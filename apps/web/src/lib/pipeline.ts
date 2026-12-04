@@ -1,5 +1,5 @@
 import { Prisma } from "@pratibha/prisma";
-import { NotFoundError, ValidationError, writeAuditLog } from "@pratibha/shared";
+import { DEFAULT_SCREENING_THRESHOLD, NotFoundError, ValidationError, writeAuditLog } from "@pratibha/shared";
 import type { RequestContext, TenantTransactionClient } from "@/lib/authz";
 import { NO_JOB_ROUTING } from "@/lib/candidates";
 
@@ -83,9 +83,16 @@ export interface PipelineRow {
   score: number | null;
   verdict: string | null;
   screenedAt: Date | null;
+  /** The job's screening threshold today (its own, else the platform setting): what "suggested" is measured against. */
+  threshold: number;
 }
 
-export async function pipelinePage(db: TenantTransactionClient, tenantId: string, query: PipelineQuery) {
+export async function pipelinePage(
+  db: TenantTransactionClient,
+  tenantId: string,
+  query: PipelineQuery,
+  defaultThreshold: number = DEFAULT_SCREENING_THRESHOLD
+) {
   const scope = scopeSql(tenantId, query.jobId, query.q);
 
   const [countRow] = await db.$queryRaw<Record<string, bigint>[]>(Prisma.sql`
@@ -113,7 +120,8 @@ export async function pipelinePage(db: TenantTransactionClient, tenantId: string
       c.created_at AS "createdAt", (c.screening_queued_at IS NOT NULL) AS queued,
       c.archived_at AS "archivedAt", coalesce(ua.name, ua.email) AS "archivedByName",
       c.not_application_at AS "notApplicationAt",
-      s.id AS "screeningId", s.score, s.verdict::text AS verdict, s.created_at AS "screenedAt"
+      s.id AS "screeningId", s.score, s.verdict::text AS verdict, s.created_at AS "screenedAt",
+      coalesce(j.screening_threshold, ${defaultThreshold})::int AS threshold
     FROM candidates c
     JOIN jobs j ON j.id = c.job_id
     LEFT JOIN users ua ON ua.id = c.archived_by

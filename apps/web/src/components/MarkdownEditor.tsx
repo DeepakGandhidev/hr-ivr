@@ -1,7 +1,11 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Markdown from "@/components/Markdown";
+import { NavIcon } from "@/components/NavIcons";
+import { DICTATION_LANGUAGES, useDictation } from "@/lib/useDictation";
+
+const DICT_HINT = "Say “new line”, “bullet point” or “full stop” as you go.";
 
 /**
  * The JD body editor.
@@ -23,6 +27,7 @@ export default function MarkdownEditor({
   rows = 18,
   label,
   initialPreview = false,
+  dictation = false,
 }: {
   value: string;
   onChange: (next: string) => void;
@@ -31,9 +36,14 @@ export default function MarkdownEditor({
   label?: string;
   /** Open on the rendered view, for screens where reading comes first. */
   initialPreview?: boolean;
+  /** A microphone in the toolbar: speak, and the words land at the caret. */
+  dictation?: boolean;
 }) {
   const ref = useRef<HTMLTextAreaElement | null>(null);
   const [preview, setPreview] = useState(initialPreview);
+  // The latest value, for callers that fire between renders (the recogniser).
+  const latest = useRef(value);
+  latest.current = value;
 
   /** Wrap the selection, or insert a placeholder when nothing is selected. */
   function wrap(before: string, after = before, placeholder = "text") {
@@ -77,6 +87,78 @@ export default function MarkdownEditor({
     });
   }
 
+  /**
+   * Drop dictated text at the caret (or at the end when the textarea is not
+   * mounted), with the spacing and capital a typist would have used.
+   */
+  function insertSpoken(text: string) {
+    const current = latest.current;
+    const el = ref.current;
+    const start = el ? el.selectionStart : current.length;
+    const end = el ? el.selectionEnd : current.length;
+    // Spoken punctuation ("full stop" said after a pause) attaches to the word
+    // before the caret: drop the space(s) between them and insert there.
+    const punctFirst = /^[.,?!:]/.test(text);
+    const before = punctFirst ? current.slice(0, start).replace(/[ \t]+$/, "") : current.slice(0, start);
+    const after = current.slice(end);
+
+    const capitalise = (s: string) => s.replace(/^(\s*(?:- )?)(\S)/, (_m, lead: string, ch: string) => lead + ch.toUpperCase());
+    // A new line or bullet inside the dictation starts a sentence too.
+    let piece = text.replace(/(\n+(?:- )?)(\S)/g, (_m, lead: string, ch: string) => lead + ch.toUpperCase());
+    const atLineStart = before === "" || /\n\s*$/.test(before);
+    const afterSentence = /[.!?]\s*$/.test(before);
+    if (atLineStart || afterSentence) piece = capitalise(piece);
+    if (!atLineStart && !punctFirst && !/\s$/.test(before) && !/^\n/.test(piece)) piece = ` ${piece}`;
+    if (after && !/^\s/.test(after) && !/\n$/.test(piece)) piece = `${piece} `;
+
+    const next = before + piece + after;
+    latest.current = next;
+    onChange(next);
+    const caret = before.length + piece.length;
+    requestAnimationFrame(() => {
+      const node = ref.current;
+      if (!node) return;
+      node.setSelectionRange(caret, caret);
+      // Chrome does not scroll a textarea for a programmatic edit; re-focusing
+      // brings the caret back into view once the words run past the fold.
+      if (document.activeElement === node) {
+        node.blur();
+        node.focus();
+      }
+    });
+  }
+
+  const dict = useDictation(insertSpoken);
+
+  // What a screen reader hears when voice typing turns on, off or fails. It
+  // lives in an always-mounted status element (a region inserted together with
+  // its text is announced inconsistently, a removed one not at all), and the
+  // interim text stays out of it: the browser revises that several times a second.
+  const [announce, setAnnounce] = useState("");
+  useEffect(() => {
+    if (dict.error) setAnnounce(dict.error);
+    else if (dict.listening) setAnnounce(`Voice typing on. ${DICT_HINT}`);
+    else setAnnounce((prev) => (prev ? "Voice typing off." : ""));
+  }, [dict.listening, dict.error]);
+
+  function startDictation() {
+    if (!dict.listening && dict.supported) {
+      // Speaking is editing: leave the preview before the first word lands, and
+      // put the caret where the words will land. A textarea just mounted from
+      // the preview starts at the end; one that is already open keeps the
+      // caret the recruiter placed.
+      const fresh = preview;
+      setPreview(false);
+      requestAnimationFrame(() => {
+        const el = ref.current;
+        if (!el) return;
+        if (fresh) el.setSelectionRange(el.value.length, el.value.length);
+        el.focus(); // focus() is what scrolls the caret into view
+      });
+    }
+    dict.toggle();
+  }
+
   return (
     <div className="md-editor">
       <div className="md-toolbar">
@@ -93,17 +175,80 @@ export default function MarkdownEditor({
         <button type="button" className="sm ghost" disabled={disabled || preview}
           onClick={() => wrap("[", "](https://)", "link text")} title="Link" aria-label="Link">Link</button>
 
+        {dictation && (
+          <span className="md-dict">
+            <button
+              type="button"
+              className={`sm ghost md-mic${dict.listening ? " is-on" : ""}`}
+              disabled={disabled}
+              aria-disabled={!dict.supported || undefined}
+              aria-pressed={dict.listening}
+              title={
+                !dict.supported
+                  ? "Dictation needs Chrome, Edge or Safari"
+                  : dict.listening
+                    ? "Stop dictating"
+                    : "Speak, and the words are typed at the cursor"
+              }
+              onClick={startDictation}
+            >
+              <NavIcon name="interview" size={14} />
+              Dictate
+            </button>
+            <select
+              className="md-dict-lang"
+              aria-label="Voice typing language"
+              title="Voice typing language"
+              value={dict.lang}
+              onChange={(e) => dict.setLang(e.target.value)}
+              disabled={disabled || !dict.supported || dict.listening}
+            >
+              {DICTATION_LANGUAGES.map((l) => (
+                <option key={l.code} value={l.code}>
+                  {l.label}
+                </option>
+              ))}
+            </select>
+          </span>
+        )}
+
         {/* A toggle rather than a second pane: side by side at this width would
             halve both, and the JD is the widest thing on the page. */}
         <button
           type="button"
           className={preview ? "sm" : "sm ghost"}
           style={{ marginLeft: "auto" }}
-          onClick={() => setPreview((p) => !p)}
+          onClick={() => {
+            // The rendered view has no caret to dictate into, so switch the
+            // microphone off before the textarea unmounts.
+            if (!preview && dict.listening) dict.stop();
+            setPreview((p) => !p);
+          }}
         >
           {preview ? "Edit" : "Preview"}
         </button>
       </div>
+
+      {dictation && (
+        <span className="md-dict-sr" role="status">
+          {announce}
+        </span>
+      )}
+      {dictation && (dict.listening || dict.error) && (
+        <div className={`md-dict-status${dict.error ? " is-error" : ""}`}>
+          {dict.error ? (
+            <>
+              <NavIcon name="alert" size={14} />
+              {dict.error}
+            </>
+          ) : (
+            <>
+              <span className="md-dict-dot" aria-hidden />
+              {dict.interim ? <em>{dict.interim}</em> : <span>Listening. {DICT_HINT}</span>}
+            </>
+          )}
+        </div>
+      )}
 
       {preview ? (
         <div className="md-preview">
@@ -117,6 +262,9 @@ export default function MarkdownEditor({
           rows={rows}
           disabled={disabled}
           onChange={(e) => onChange(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Escape" && dict.listening) dict.stop();
+          }}
           style={{ fontFamily: "inherit", lineHeight: 1.55 }}
         />
       )}

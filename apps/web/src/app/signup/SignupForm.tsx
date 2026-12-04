@@ -3,7 +3,8 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import ThemeToggle from "@/components/ThemeToggle";
+import AuthShell from "@/components/AuthShell";
+import { NavIcon } from "@/components/NavIcons";
 import { useCopy } from "@/lib/copy-client";
 
 /** Mirrors the slug rules the API enforces, so the field cannot produce one it rejects. */
@@ -97,57 +98,76 @@ export default function SignupForm({ passwordMinLength }: { passwordMinLength: n
 
   if (confirmation) {
     return (
-      <main className="auth-wrap">
-        <ThemeToggle floating />
-        <div className="auth-card">
-          <div style={{ display: "flex", alignItems: "center", gap: 9, marginBottom: 22 }}>
-            <span className="brand-mark">P</span>
-            <strong style={{ fontSize: 15 }}>Pratibha</strong>
-          </div>
+      <AuthShell>
+        <header className="au-head au-head-done">
+          <span className="au-done-ico" aria-hidden="true">
+            <NavIcon name="email" size={26} />
+          </span>
+          <h1>{t("copy.auth.signup.check_title")}</h1>
+        </header>
 
-          <h1 style={{ fontSize: 21 }}>{t("copy.auth.signup.check_title")}</h1>
-          <div className="stack" style={{ marginTop: 14 }}>
-            {confirmation === "sent" ? (
-              <div className="notice notice-success">{t("copy.auth.signup.check_body", { email: ownerEmail })}</div>
+        <div className="au-form">
+          {confirmation === "sent" ? (
+            <div className="au-note is-ok">
+              <NavIcon name="check" size={15} />
+              <span>{t("copy.auth.signup.check_body", { email: ownerEmail })}</span>
+            </div>
+          ) : (
+            <div className="au-note is-bad">
+              <NavIcon name="alert" size={15} />
+              <span>{t("copy.auth.signup.check_failed", { email: ownerEmail })}</span>
+            </div>
+          )}
+          {resend === "done" && (
+            <div className="au-note is-info" role="status">
+              <NavIcon name="send" size={15} />
+              <span>{t("copy.auth.signup.resent")}</span>
+            </div>
+          )}
+          <button type="button" className="au-btn au-btn-line" onClick={resendLink} disabled={resend === "busy"}>
+            {resend === "busy" ? (
+              <>
+                <span className="au-spin" aria-hidden="true" />
+                {t("copy.auth.signup.resending")}
+              </>
             ) : (
-              <div className="notice notice-error">{t("copy.auth.signup.check_failed", { email: ownerEmail })}</div>
+              <>
+                <NavIcon name="rotate" size={15} />
+                {t("copy.auth.signup.resend")}
+              </>
             )}
-            {resend === "done" && <div className="notice notice-info">{t("copy.auth.signup.resent")}</div>}
-            <button type="button" onClick={resendLink} disabled={resend === "busy"} style={{ width: "100%" }}>
-              {resend === "busy" ? t("copy.auth.signup.resending") : t("copy.auth.signup.resend")}
-            </button>
-          </div>
-
-          <p className="muted" style={{ marginTop: 20, textAlign: "center", fontSize: 13 }}>
-            {t("copy.auth.signup.have_account")} <Link href="/login">{t("copy.auth.signup.login_link")}</Link>
-          </p>
+          </button>
         </div>
-      </main>
+
+        <p className="au-alt">
+          {t("copy.auth.signup.have_account")} <Link href="/login">{t("copy.auth.signup.login_link")}</Link>
+        </p>
+      </AuthShell>
     );
   }
 
   return (
-    <main className="auth-wrap">
-      {/* No sidebar on the auth screens, so the toggle floats. */}
-      <ThemeToggle floating />
-      <div className="auth-card">
-        <div style={{ display: "flex", alignItems: "center", gap: 9, marginBottom: 22 }}>
-          <span className="brand-mark">P</span>
-          <strong style={{ fontSize: 15 }}>Pratibha</strong>
-        </div>
+    <AuthShell>
+      <header className="au-head">
+        <h1>{t("copy.auth.signup.title")}</h1>
+        <p>{t("copy.auth.signup.subtitle")}</p>
+      </header>
 
-        <h1 style={{ fontSize: 21 }}>{t("copy.auth.signup.title")}</h1>
-        <p className="muted" style={{ marginBottom: 22 }}>
-          {t("copy.auth.signup.subtitle")}
-        </p>
+      <form onSubmit={handleSubmit} className="au-form">
+        {error && (
+          <div className="au-note is-bad" role="alert">
+            <NavIcon name="alert" size={15} />
+            <span>{error}</span>
+          </div>
+        )}
 
-        <form onSubmit={handleSubmit} className="stack">
-          {error && <div className="notice notice-error">{error}</div>}
-
-          <div>
-            <label htmlFor="company">{t("copy.auth.signup.company_label")}</label>
+        <div className="au-field">
+          <label htmlFor="company">{t("copy.auth.signup.company_label")}</label>
+          <div className="au-input-wrap">
+            <NavIcon name="building" size={16} />
             <input
               id="company"
+              className="au-input"
               type="text"
               value={companyName}
               onChange={(e) => setCompanyName(e.target.value)}
@@ -155,27 +175,33 @@ export default function SignupForm({ passwordMinLength }: { passwordMinLength: n
               required
             />
           </div>
+        </div>
 
-          <div>
-            <label htmlFor="slug">{t("copy.auth.signup.slug_label")}</label>
-            <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-              <span className="subtle" style={{ whiteSpace: "nowrap" }}>/</span>
-              <input
-                id="slug"
-                type="text"
-                value={effectiveSlug}
-                onChange={(e) => { setSlugTouched(true); setSlug(slugify(e.target.value)); }}
-                placeholder="acme"
-                required
-              />
-            </div>
-            <p className="subtle" style={{ marginTop: 5 }}>{t("copy.auth.signup.slug_help")}</p>
+        <div className="au-field">
+          <label htmlFor="slug">{t("copy.auth.signup.slug_label")}</label>
+          <div className="au-input-wrap au-affix">
+            <span className="au-prefix">/</span>
+            <input
+              id="slug"
+              className="au-input"
+              type="text"
+              value={effectiveSlug}
+              onChange={(e) => { setSlugTouched(true); setSlug(slugify(e.target.value)); }}
+              placeholder="acme"
+              aria-describedby="slug-help"
+              required
+            />
           </div>
+          <p className="au-help" id="slug-help">{t("copy.auth.signup.slug_help")}</p>
+        </div>
 
-          <div>
-            <label htmlFor="email">{t("copy.auth.signup.email_label")}</label>
+        <div className="au-field">
+          <label htmlFor="email">{t("copy.auth.signup.email_label")}</label>
+          <div className="au-input-wrap">
+            <NavIcon name="email" size={16} />
             <input
               id="email"
+              className="au-input"
               type="email"
               value={ownerEmail}
               onChange={(e) => setOwnerEmail(e.target.value)}
@@ -184,30 +210,45 @@ export default function SignupForm({ passwordMinLength }: { passwordMinLength: n
               required
             />
           </div>
+        </div>
 
-          <div>
-            <label htmlFor="password">{t("copy.auth.signup.password_label")}</label>
+        <div className="au-field">
+          <label htmlFor="password">{t("copy.auth.signup.password_label")}</label>
+          <div className="au-input-wrap">
+            <NavIcon name="lock" size={16} />
             <input
               id="password"
+              className="au-input"
               type="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               autoComplete="new-password"
               minLength={passwordMinLength}
+              aria-describedby="password-help"
               required
             />
-            <p className="subtle" style={{ marginTop: 5 }}>{t("copy.auth.signup.password_help", { min: passwordMinLength })}</p>
           </div>
+          <p className="au-help" id="password-help">{t("copy.auth.signup.password_help", { min: passwordMinLength })}</p>
+        </div>
 
-          <button type="submit" className="primary" disabled={loading} style={{ width: "100%" }}>
-            {loading ? t("copy.auth.signup.submitting") : t("copy.auth.signup.submit")}
-          </button>
-        </form>
+        <button type="submit" className="au-btn" disabled={loading}>
+          {loading ? (
+            <>
+              <span className="au-spin" aria-hidden="true" />
+              {t("copy.auth.signup.submitting")}
+            </>
+          ) : (
+            <>
+              {t("copy.auth.signup.submit")}
+              <NavIcon name="arrowUp" size={16} className="au-arrow" />
+            </>
+          )}
+        </button>
+      </form>
 
-        <p className="muted" style={{ marginTop: 20, textAlign: "center", fontSize: 13 }}>
-          {t("copy.auth.signup.have_account")} <Link href="/login">{t("copy.auth.signup.login_link")}</Link>
-        </p>
-      </div>
-    </main>
+      <p className="au-alt">
+        {t("copy.auth.signup.have_account")} <Link href="/login">{t("copy.auth.signup.login_link")}</Link>
+      </p>
+    </AuthShell>
   );
 }

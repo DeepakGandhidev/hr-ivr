@@ -423,5 +423,14 @@ export function truncateEnd(text: string | null | undefined, max: number): strin
 export function sentencesOf(src: string | null | undefined): string[] {
   const plain = markdownToPlain(src).replace(/\s+/g, " ").trim();
   if (!plain) return [];
-  return (plain.match(/[^.!?]+[.!?]+(?=\s|$)|[^.!?]+$/g) ?? [plain]).map((s) => s.trim()).filter(Boolean);
+  // Split only at punctuation followed by a space or the end, keeping the
+  // punctuation: a full stop inside a word ("Node.js", "e.g.") is not a
+  // sentence break, and the text before it must not be dropped.
+  const parts = plain.split(/([.!?]+)(?=\s|$)/);
+  const out: string[] = [];
+  for (let i = 0; i < parts.length; i += 2) {
+    const sentence = `${parts[i] ?? ""}${parts[i + 1] ?? ""}`.trim();
+    if (sentence) out.push(sentence);
+  }
+  return out;
 }

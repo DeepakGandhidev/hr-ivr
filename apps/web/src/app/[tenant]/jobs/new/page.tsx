@@ -1,9 +1,17 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { parseSalaryBand } from "@pratibha/shared";
 import { useCopy } from "@/lib/copy-client";
+import { NavIcon } from "@/components/NavIcons";
+
+const RING_R = 30;
+const RING_C = 2 * Math.PI * RING_R;
+
+/** "One per line" fields: trimmed, blank lines dropped. */
+const lines = (s: string) => s.split("\n").map((x) => x.trim()).filter(Boolean);
 
 export default function NewJobPage({ params }: { params: { tenant: string } }) {
   const t = useCopy();
@@ -18,6 +26,9 @@ export default function NewJobPage({ params }: { params: { tenant: string } }) {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
+  const musts = useMemo(() => lines(mustHaves), [mustHaves]);
+  const goods = useMemo(() => lines(goodToHaves), [goodToHaves]);
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
@@ -28,8 +39,8 @@ export default function NewJobPage({ params }: { params: { tenant: string } }) {
       location,
       salaryBand,
       experienceRange,
-      mustHaves: mustHaves.split("\n").map((s) => s.trim()).filter(Boolean),
-      goodToHaves: goodToHaves.split("\n").map((s) => s.trim()).filter(Boolean),
+      mustHaves: lines(mustHaves),
+      goodToHaves: lines(goodToHaves),
     };
 
     try {
@@ -53,138 +64,267 @@ export default function NewJobPage({ params }: { params: { tenant: string } }) {
     }
   }
 
-  // Shared classes for the text inputs, kept in one place so all five fields
-  // stay visually identical instead of drifting as they're edited one by one.
-  const inputClass =
-    "w-full rounded-lg border border-[var(--border-strong)] bg-[var(--surface)] px-3.5 py-2.5 text-sm text-[var(--text)] placeholder:text-[var(--text-subtle)] outline-none transition focus:border-[var(--accent)] focus:ring-4 focus:ring-[var(--accent)]/15";
-  const labelClass = "mb-1.5 block text-sm font-semibold text-[var(--text)]";
-  const hintClass = "-mt-1 mb-2 text-xs text-[var(--text-muted)]";
+  const band = salaryBand.trim() ? parseSalaryBand(salaryBand) : null;
+  const bandOk = Boolean(band?.max);
+
+  // The preview panel mirrors what the Jobs list card will show, from the
+  // same five values the form collects; nothing here is stored separately.
+  const checklist = [
+    { label: "Title", done: title.trim().length > 0, required: true },
+    { label: "Location", done: location.trim().length > 0 },
+    { label: "Salary band", done: salaryBand.trim().length > 0 },
+    { label: "Experience range", done: experienceRange.trim().length > 0 },
+    { label: "Must-haves", done: musts.length > 0 },
+  ];
+  const filled = checklist.filter((c) => c.done).length;
+  const initial = title.trim().charAt(0).toUpperCase() || "?";
+  const readyTitle =
+    filled === checklist.length ? "Ready to create" : title.trim() ? "Ready when you are" : "Add a title to start";
 
   return (
-    <div className="mx-auto w-full max-w-5xl">
-      <div className="page-head">
+    <div className="nj">
+      <div className="nj-head">
+        <Link href={`/${tenant}/jobs`} className="nj-back">
+          <NavIcon name="jobs" size={14} />
+          All jobs
+        </Link>
         <h1>{t("copy.portal.jobs.create_title")}</h1>
-        <p className="muted">{t("copy.portal.jobs.create_intro")}</p>
+        <p className="nj-intro">{t("copy.portal.jobs.create_intro")}</p>
       </div>
 
-      <form
-        onSubmit={handleSubmit}
-        className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 shadow-[var(--shadow-sm)] sm:p-7"
-      >
-        {error && (
-          <div className="mb-6 rounded-lg border border-[var(--danger-border)] bg-[var(--danger-soft)] px-4 py-3 text-sm text-[var(--danger)]">
-            {error}
-          </div>
-        )}
+      <div className="nj-body">
+        <form onSubmit={handleSubmit} className="nj-form">
+          {error && (
+            <div className="nj-error" role="alert">
+              <NavIcon name="alert" size={16} />
+              {error}
+            </div>
+          )}
 
-        <div className="grid grid-cols-1 gap-x-5 gap-y-5 sm:grid-cols-2">
-          <div>
-            <label htmlFor="title" className={labelClass}>
-              Title
-            </label>
-            <input
-              id="title"
-              type="text"
-              placeholder="MERN Stack Developer"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              required
-              className={inputClass}
-            />
-          </div>
-          <div>
-            <label htmlFor="location" className={labelClass}>
-              Location
-            </label>
-            <input
-              id="location"
-              type="text"
-              placeholder="Bengaluru / Remote"
-              value={location}
-              onChange={(e) => setLocation(e.target.value)}
-              className={inputClass}
-            />
+          <section className="nj-sec" aria-labelledby="nj-role-h">
+            <header className="nj-sec-head">
+              <span className="nj-sec-ico" aria-hidden>
+                <NavIcon name="jobs" size={17} />
+              </span>
+              <div>
+                <h2 id="nj-role-h">Role</h2>
+                <p>What the job is called and where it is.</p>
+              </div>
+            </header>
+            <div className="nj-fields">
+              <div className="nj-field nj-span-2">
+                <label htmlFor="title">
+                  Title <span className="nj-req">Required</span>
+                </label>
+                <input
+                  id="title"
+                  type="text"
+                  placeholder="MERN Stack Developer"
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  required
+                  className="nj-input nj-input-lg"
+                />
+              </div>
+              <div className="nj-field nj-span-2">
+                <label htmlFor="location">Location</label>
+                <input
+                  id="location"
+                  type="text"
+                  placeholder="Bengaluru / Remote"
+                  value={location}
+                  onChange={(e) => setLocation(e.target.value)}
+                  className="nj-input"
+                />
+              </div>
+            </div>
+          </section>
+
+          <section className="nj-sec" aria-labelledby="nj-pay-h">
+            <header className="nj-sec-head">
+              <span className="nj-sec-ico" aria-hidden>
+                <NavIcon name="wallet" size={17} />
+              </span>
+              <div>
+                <h2 id="nj-pay-h">Pay and experience</h2>
+                <p>Written the way you would in an advert. Pratibha reads the numbers out of it.</p>
+              </div>
+            </header>
+            <div className="nj-fields">
+              <div className="nj-field">
+                <label htmlFor="salaryBand">Salary band</label>
+                <input
+                  id="salaryBand"
+                  type="text"
+                  placeholder="8–14 LPA"
+                  value={salaryBand}
+                  onChange={(e) => setSalaryBand(e.target.value)}
+                  className="nj-input"
+                  aria-describedby="salaryBand-read"
+                />
+                {salaryBand.trim() && (
+                  <p id="salaryBand-read" className={`nj-read ${bandOk ? "ok" : "warn"}`}>
+                    <NavIcon name={bandOk ? "check" : "alert"} size={13} />
+                    {bandReading(salaryBand)}
+                  </p>
+                )}
+              </div>
+              <div className="nj-field">
+                <label htmlFor="experienceRange">Experience range</label>
+                <input
+                  id="experienceRange"
+                  type="text"
+                  placeholder="3–6 years"
+                  value={experienceRange}
+                  onChange={(e) => setExperienceRange(e.target.value)}
+                  className="nj-input"
+                />
+              </div>
+            </div>
+          </section>
+
+          <section className="nj-sec" aria-labelledby="nj-matters-h">
+            <header className="nj-sec-head">
+              <span className="nj-sec-ico" aria-hidden>
+                <NavIcon name="listChecks" size={17} />
+              </span>
+              <div>
+                <h2 id="nj-matters-h">What matters</h2>
+                <p>One requirement per line. Pratibha scores every CV against these.</p>
+              </div>
+            </header>
+            <div className="nj-fields">
+              <div className="nj-field">
+                <label htmlFor="mustHaves">
+                  Must-haves
+                  {musts.length > 0 && <span className="nj-count">{musts.length}</span>}
+                </label>
+                <p className="nj-hint">One per line. These drive candidate scoring.</p>
+                <textarea
+                  id="mustHaves"
+                  value={mustHaves}
+                  onChange={(e) => setMustHaves(e.target.value)}
+                  rows={6}
+                  placeholder={"3+ years with React\nComfortable with REST APIs"}
+                  className="nj-input nj-area"
+                />
+              </div>
+              <div className="nj-field">
+                <label htmlFor="goodToHaves">
+                  Good-to-haves
+                  {goods.length > 0 && <span className="nj-count">{goods.length}</span>}
+                </label>
+                <p className="nj-hint">One per line. Counted, but never disqualifying.</p>
+                <textarea
+                  id="goodToHaves"
+                  value={goodToHaves}
+                  onChange={(e) => setGoodToHaves(e.target.value)}
+                  rows={6}
+                  placeholder={"TypeScript\nAWS or GCP"}
+                  className="nj-input nj-area"
+                />
+              </div>
+            </div>
+          </section>
+
+          <footer className="nj-foot">
+            <Link href={`/${tenant}/jobs`} className="nj-btn nj-btn-line">
+              Cancel
+            </Link>
+            <button type="submit" disabled={loading} className="nj-btn nj-btn-amber">
+              {loading && (
+                <svg className="nj-spin" width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden>
+                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 0 1 8-8v4a4 4 0 0 0-4 4H4Z" />
+                </svg>
+              )}
+              {loading ? "Creating..." : "Create job"}
+            </button>
+          </footer>
+        </form>
+
+        <aside className="nj-side" aria-label="Preview">
+          <span className="nj-eyebrow">Preview</span>
+          <div className="nj-preview">
+            <span className="nj-preview-strip" aria-hidden />
+            <div className="nj-preview-top">
+              <span className="nj-preview-ava" aria-hidden>{initial}</span>
+              <div className="nj-preview-text">
+                <b className={title.trim() ? undefined : "is-empty"}>{title.trim() || "Untitled role"}</b>
+                <span>
+                  <NavIcon name="mapPin" size={12} />
+                  {location.trim() || "Location not set"}
+                </span>
+              </div>
+              <span className="nj-preview-pill">Draft</span>
+            </div>
+            <div className="nj-preview-chips">
+              {salaryBand.trim() && (
+                <span className="nj-chip">
+                  <NavIcon name="wallet" size={12} />
+                  {salaryBand.trim()}
+                </span>
+              )}
+              {experienceRange.trim() && (
+                <span className="nj-chip">
+                  <NavIcon name="calendar" size={12} />
+                  {experienceRange.trim()}
+                </span>
+              )}
+              {!salaryBand.trim() && !experienceRange.trim() && <span className="nj-chip is-empty">Pay and experience</span>}
+            </div>
+            <dl className="nj-preview-stats">
+              <div>
+                <dt>Must-haves</dt>
+                <dd>{musts.length}</dd>
+              </div>
+              <div>
+                <dt>Good-to-haves</dt>
+                <dd>{goods.length}</dd>
+              </div>
+            </dl>
           </div>
 
-          <div>
-            <label htmlFor="salaryBand" className={labelClass}>
-              Salary band
-            </label>
-            <input
-              id="salaryBand"
-              type="text"
-              placeholder="8–14 LPA"
-              value={salaryBand}
-              onChange={(e) => setSalaryBand(e.target.value)}
-              className={inputClass}
-              aria-describedby="salaryBand-read"
-            />
-            {salaryBand.trim() && (
-              <p id="salaryBand-read" className="mt-1.5 text-xs text-[var(--text-muted)]">
-                {bandReading(salaryBand)}
-              </p>
-            )}
-          </div>
-          <div>
-            <label htmlFor="experienceRange" className={labelClass}>
-              Experience range
-            </label>
-            <input
-              id="experienceRange"
-              type="text"
-              placeholder="3–6 years"
-              value={experienceRange}
-              onChange={(e) => setExperienceRange(e.target.value)}
-              className={inputClass}
-            />
-          </div>
-        </div>
-
-        <div className="mt-7 grid grid-cols-1 gap-x-5 gap-y-7 sm:grid-cols-2">
-          <div>
-            <label htmlFor="mustHaves" className={labelClass}>
-              Must-haves
-            </label>
-            <p className={hintClass}>One per line. These drive candidate scoring.</p>
-            <textarea
-              id="mustHaves"
-              value={mustHaves}
-              onChange={(e) => setMustHaves(e.target.value)}
-              rows={6}
-              className={`${inputClass} resize-y`}
-            />
-          </div>
-          <div>
-            <label htmlFor="goodToHaves" className={labelClass}>
-              Good-to-haves
-            </label>
-            <p className={hintClass}>One per line. Counted, but never disqualifying.</p>
-            <textarea
-              id="goodToHaves"
-              value={goodToHaves}
-              onChange={(e) => setGoodToHaves(e.target.value)}
-              rows={6}
-              className={`${inputClass} resize-y`}
-            />
-          </div>
-        </div>
-
-        <div className="mt-7 flex flex-col-reverse items-stretch justify-end gap-3 border-t border-[var(--border)] pt-5 sm:flex-row sm:items-center">
-          <button
-            type="submit"
-            disabled={loading}
-            className="inline-flex items-center justify-center gap-2 rounded-lg bg-[var(--accent)] px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-[var(--accent-hover)] disabled:cursor-not-allowed disabled:opacity-60"
-          >
-            {loading && (
-              <svg className="h-4 w-4 animate-spin" viewBox="0 0 24 24" fill="none">
-                <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-                <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 0 1 8-8v4a4 4 0 0 0-4 4H4Z" />
+          <div className="nj-ready">
+            <div
+              className="nj-ring"
+              role="img"
+              aria-label={`${filled} of ${checklist.length} details filled`}
+              data-level={filled === checklist.length ? "done" : "mid"}
+            >
+              <svg viewBox="0 0 72 72" width="72" height="72" aria-hidden>
+                <circle className="nj-ring-track" cx="36" cy="36" r={RING_R} />
+                <circle
+                  className="nj-ring-fill"
+                  cx="36"
+                  cy="36"
+                  r={RING_R}
+                  strokeDasharray={RING_C}
+                  strokeDashoffset={RING_C * (1 - filled / checklist.length)}
+                />
               </svg>
-            )}
-            {loading ? "Creating..." : "Create job"}
-          </button>
-        </div>
-      </form>
+              <b>
+                {filled}/{checklist.length}
+              </b>
+            </div>
+            <div className="nj-ready-text">
+              <b>{readyTitle}</b>
+              <span>Only the title is required. The rest can be added on the role later.</span>
+            </div>
+          </div>
+          <ul className="nj-checks">
+            {checklist.map((c) => (
+              <li key={c.label} className={c.done ? "done" : undefined}>
+                <span className="nj-check-mark" aria-hidden>
+                  {c.done && <NavIcon name="check" size={11} />}
+                </span>
+                {c.label}
+                {c.required && !c.done && <em>required</em>}
+              </li>
+            ))}
+          </ul>
+        </aside>
+      </div>
     </div>
   );
 }

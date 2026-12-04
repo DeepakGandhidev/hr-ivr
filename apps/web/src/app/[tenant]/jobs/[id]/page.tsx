@@ -16,6 +16,7 @@ import Markdown from "@/components/Markdown";
 import Time from "@/components/Time";
 import { copyText, useToast } from "@/components/Toast";
 import { daysBetween, plural } from "@/lib/format";
+import { NavIcon } from "@/components/NavIcons";
 
 const DIFFICULTY: Record<string, string> = {
   easy: "Easy",
@@ -139,63 +140,79 @@ export default function JobHubPage({ params }: { params: { tenant: string; id: s
 
       {/* J22 — approval strip */}
       {counts.awaitingApproval > 0 && (
-        <div className="strip">
-          <span className="strip-text">{approvalStripText(counts.awaitingApproval)}</span>
-          <Link href={`${base}/shortlist`} className="strip-link">
-            Review shortlist
+        <div className="jh-strip">
+          <NavIcon name="alert" size={15} />
+          <span className="jh-strip-text">{approvalStripText(counts.awaitingApproval)}</span>
+          <Link href={`${base}/shortlist`} className="jh-strip-link">
+            Review shortlist <NavIcon name="arrowUp" size={12} className="jh-rot" />
           </Link>
         </div>
       )}
 
-      {/* J23 — funnel strip, same definitions as the Overview's funnel */}
-      <section className="jm-card funnel-strip" aria-label="Hiring funnel for this role">
-        <ol>
-          {[
-            [counts.applications, "Applications"],
-            [counts.screened, "Screened"],
-            [counts.shortlisted, "Shortlisted"],
-            [counts.interviewed, "Interviewed"],
-            [counts.recommended, "Recommended"],
-          ].map(([n, label], i) => (
-            <li key={label as string}>
-              {i > 0 && (
-                <svg className="funnel-arrow" width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
-                  <path d="M5 3 L9 7 L5 11" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-                </svg>
-              )}
-              <span className="funnel-n">{n}</span>
-              <span className="funnel-t">{label}</span>
-            </li>
-          ))}
-        </ol>
+      {/* J23 — funnel, same definitions as the Overview's funnel */}
+      <section className="jh-funnel" aria-label="Hiring funnel for this role">
+        {(
+          [
+            [counts.applications, "Applications", "team"],
+            [counts.screened, "Screened", "templates"],
+            [counts.shortlisted, "Shortlisted", "listChecks"],
+            [counts.interviewed, "Interviewed", "interview"],
+            [counts.recommended, "Recommended", "sparkles"],
+          ] as const
+        ).map(([n, label, icon], i) => {
+          const top = counts.applications || 0;
+          const pct = top > 0 ? Math.max(n > 0 ? 6 : 0, Math.round((n / top) * 100)) : 0;
+          return (
+            <div key={label} className="jh-stage" data-i={i}>
+              <span className="jh-stage-icon">
+                <NavIcon name={icon} size={15} />
+              </span>
+              <strong>{n}</strong>
+              <span className="jh-stage-label">{label}</span>
+              <span className="jh-stage-bar" aria-hidden="true">
+                <i style={{ width: `${pct}%` }} />
+              </span>
+            </div>
+          );
+        })}
       </section>
 
       {/* J24 — role facts and interview setup */}
-      <div className="facts-grid">
-        <section className="jm-card" aria-labelledby="role-facts">
-          <h2 id="role-facts" className="card-title">
-            Role facts
-          </h2>
-          <dl className="facts">
+      <div className="jh-grid">
+        <section className="card jh-card" aria-labelledby="role-facts">
+          <header className="jh-card-head">
+            <span className="jh-icon">
+              <NavIcon name="jobs" size={17} />
+            </span>
+            <h2 id="role-facts">Role facts</h2>
+          </header>
+          <dl className="jh-facts">
             <div>
-              <dt>Location</dt>
-              <dd>{job.location || "Not set"}</dd>
+              <dt>
+                <NavIcon name="mapPin" size={13} /> Location
+              </dt>
+              <dd className={job.location ? "" : "is-empty"}>{job.location || "Not set"}</dd>
             </div>
             <div>
-              <dt>Salary band</dt>
-              <dd>{job.salaryBand || "Not set"}</dd>
+              <dt>
+                <NavIcon name="wallet" size={13} /> Salary band
+              </dt>
+              <dd className={job.salaryBand ? "" : "is-empty"}>{job.salaryBand || "Not set"}</dd>
             </div>
             <div>
-              <dt>Experience</dt>
-              <dd>{job.experienceRange || "Not set"}</dd>
+              <dt>
+                <NavIcon name="sliders" size={13} /> Experience
+              </dt>
+              <dd className={job.experienceRange ? "" : "is-empty"}>{job.experienceRange || "Not set"}</dd>
             </div>
             <div>
-              <dt>Open since</dt>
-              <dd>
+              <dt>
+                <NavIcon name="calendar" size={13} /> Open since
+              </dt>
+              <dd className={publish.firstPublishedAt ? "" : "is-empty"}>
                 {publish.firstPublishedAt ? (
                   <>
-                    <Time value={publish.firstPublishedAt} format="date" /> ·{" "}
-                    {plural(daysBetween(publish.firstPublishedAt), "day")}
+                    <Time value={publish.firstPublishedAt} format="date" /> · {plural(daysBetween(publish.firstPublishedAt), "day")}
                   </>
                 ) : (
                   "Not published yet"
@@ -205,95 +222,107 @@ export default function JobHubPage({ params }: { params: { tenant: string; id: s
           </dl>
         </section>
 
-        <section className="jm-card" aria-labelledby="interview-setup">
-          <div className="card-title-row">
-            <h2 id="interview-setup" className="card-title">
-              Interview setup for this role
-            </h2>
+        <section className="card jh-card" aria-labelledby="interview-setup">
+          <header className="jh-card-head">
+            <span className="jh-icon">
+              <NavIcon name="interview" size={17} />
+            </span>
+            <h2 id="interview-setup">Interview setup for this role</h2>
             {permissions.canEditInterview && (
-              <Link
-                href={`/${tenant}/settings/protocols?job=${id}`}
-                className="link-strong"
-                aria-label={`Edit interview settings for ${job.title}`}
-              >
-                Edit <span aria-hidden="true">→</span>
+              <Link href={`/${tenant}/settings/protocols?job=${id}`} className="jh-head-link" aria-label={`Edit interview settings for ${job.title}`}>
+                <NavIcon name="pencil" size={13} /> Edit
               </Link>
             )}
-          </div>
-          <dl className="facts">
+          </header>
+          <dl className="jh-facts">
             <div>
-              <dt>Length and difficulty</dt>
+              <dt>
+                <NavIcon name="callWindows" size={13} /> Length and difficulty
+              </dt>
               <dd>
                 {plural(interview.durationMinutes, "minute")} · {DIFFICULTY[interview.difficulty] ?? interview.difficulty}
               </dd>
             </div>
             <div>
-              <dt>Call window</dt>
+              <dt>
+                <NavIcon name="calendar" size={13} /> Call window
+              </dt>
               <dd>{capitalise(interview.callWindow)}</dd>
             </div>
             <div>
-              <dt>Focus areas</dt>
-              <dd>{interview.focusAreas.length ? interview.focusAreas.join(", ") : "None set"}</dd>
+              <dt>
+                <NavIcon name="sparkles" size={13} /> Focus areas
+              </dt>
+              <dd className={interview.focusAreas.length ? "" : "is-empty"}>{interview.focusAreas.length ? interview.focusAreas.join(", ") : "None set"}</dd>
             </div>
             <div>
-              <dt>Languages</dt>
+              <dt>
+                <NavIcon name="globe" size={13} /> Languages
+              </dt>
               <dd>{interview.languages.join(", ")}</dd>
             </div>
           </dl>
           {interview.source !== "job" && (
-            <p className="card-note">
-              {interview.source === "workspace"
-                ? "Uses your workspace defaults. Edit to give this role its own."
-                : "Uses Pratibha's defaults."}
+            <p className="jh-note">
+              <NavIcon name="rotate" size={13} />
+              {interview.source === "workspace" ? "Uses your workspace defaults. Edit to give this role its own." : "Uses Pratibha's defaults."}
             </p>
           )}
         </section>
       </div>
 
       {/* J25 — requirements */}
-      <section className="jm-card" aria-labelledby="requirements">
-        <h2 id="requirements" className="card-title">
-          Requirements
-        </h2>
-        <p className="card-caption">Pratibha screens every CV against these</p>
-        <div className="req-cols">
+      <section className="card jh-card" aria-labelledby="requirements">
+        <header className="jh-card-head">
+          <span className="jh-icon">
+            <NavIcon name="listChecks" size={17} />
+          </span>
           <div>
-            <h3 className="req-head">Must have</h3>
+            <h2 id="requirements">Requirements</h2>
+            <p>Pratibha screens every CV against these</p>
+          </div>
+          <span className="jh-head-aside">
+            {must.length + good.length} {must.length + good.length === 1 ? "item" : "items"}
+          </span>
+        </header>
+        <div className="jh-req">
+          <div>
+            <h3 className="jh-req-head must">
+              <i /> Must have <span>{must.length}</span>
+            </h3>
             {must.length ? (
-              <ul className="req-list">
+              <ul className="jh-chips">
                 {must.map((m, i) => (
-                  <li key={`${i}-${m}`} className="req-chip req-must">
-                    {m}
+                  <li key={`${i}-${m}`} className="jh-chip must">
+                    <NavIcon name="check" size={12} /> {m}
                   </li>
                 ))}
               </ul>
             ) : (
-              <p className="muted">None set</p>
+              <p className="jh-empty">None set</p>
             )}
           </div>
           <div>
-            <h3 className="req-head">Good to have</h3>
+            <h3 className="jh-req-head">
+              <i /> Good to have <span>{good.length}</span>
+            </h3>
             {good.length ? (
-              <ul className="req-list">
+              <ul className="jh-chips">
                 {good.map((g, i) => (
-                  <li key={`${i}-${g}`} className="req-chip">
-                    {g}
+                  <li key={`${i}-${g}`} className="jh-chip">
+                    <NavIcon name="plus" size={12} /> {g}
                   </li>
                 ))}
               </ul>
             ) : (
-              <p className="muted">None set</p>
+              <p className="jh-empty">None set</p>
             )}
           </div>
         </div>
       </section>
 
       {/* J26 — the JD */}
-      <JdBlock
-        tenant={tenant}
-        jobId={id}
-        jd={jd}
-      />
+      <JdBlock tenant={tenant} jobId={id} jd={jd} />
 
       {archive.dialog}
       {toast.node}
@@ -322,45 +351,44 @@ function JdBlock({
   }, [jd?.bodyMd]);
 
   return (
-    <section className="jm-card" aria-labelledby="jd-title">
-      <div className="card-title-row">
-        <h2 id="jd-title" className="card-title">
-          Job description
-        </h2>
+    <section className="card jh-card jh-jd" aria-labelledby="jd-title">
+      <header className="jh-card-head">
+        <span className="jh-icon">
+          <NavIcon name="templates" size={17} />
+        </span>
+        <div>
+          <h2 id="jd-title">Job description</h2>
+          {jd && (
+            <p>
+              Version {jd.version} · {jd.generatedBy === "ai" ? "AI drafted" : "written by hand"}
+            </p>
+          )}
+        </div>
         {jd && (
-          <span className="card-meta">
-            Version {jd.version} · {jd.generatedBy === "ai" ? "AI drafted" : "written by hand"} ·{" "}
-            {jd.approvedAt ? "approved" : "awaiting approval"}
+          <span className={`jh-jd-state ${jd.approvedAt ? "ok" : "warn"}`}>
+            <i /> {jd.approvedAt ? "Approved" : "Awaiting approval"}
           </span>
         )}
-        <Link href={`/${tenant}/jobs/${jobId}/jd#history`} className="link-strong">
-          History
+        <Link href={`/${tenant}/jobs/${jobId}/jd#history`} className="jh-head-link">
+          <NavIcon name="rotate" size={13} /> History
         </Link>
-      </div>
+      </header>
 
       {jd ? (
         <>
-          <div
-            id={bodyId}
-            ref={body}
-            className={`jd-block${expanded ? " is-open" : ""}${overflows && !expanded ? " has-fade" : ""}`}
-          >
-            <Markdown source={jd.bodyMd} />
+          <div className="jh-jd-paper">
+            <div id={bodyId} ref={body} className={`jd-block${expanded ? " is-open" : ""}${overflows && !expanded ? " has-fade" : ""}`}>
+              <Markdown source={jd.bodyMd} />
+            </div>
           </div>
           {(overflows || expanded) && (
-            <button
-              type="button"
-              className="btn-link"
-              aria-expanded={expanded}
-              aria-controls={bodyId}
-              onClick={() => setExpanded((v) => !v)}
-            >
-              {expanded ? "Show less" : "Read the full description"} <span aria-hidden="true">{expanded ? "↑" : "→"}</span>
+            <button type="button" className="jh-more" aria-expanded={expanded} aria-controls={bodyId} onClick={() => setExpanded((v) => !v)}>
+              {expanded ? "Show less" : "Read the full description"} <NavIcon name="arrowUp" size={13} className={expanded ? "" : "jh-rot"} />
             </button>
           )}
         </>
       ) : (
-        <p className="muted">
+        <p className="jh-empty">
           No description yet. <Link href={`/${tenant}/jobs/${jobId}/jd`}>Write or generate one</Link>.
         </p>
       )}

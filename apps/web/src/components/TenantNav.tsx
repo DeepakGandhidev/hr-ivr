@@ -1,10 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import ThemeToggle from "@/components/ThemeToggle";
+import { NavIcon, type NavIconName } from "@/components/NavIcons";
 import { useCopy } from "@/lib/copy-client";
+import { applyTheme, isTheme, THEME_STORAGE_KEY, type Theme } from "@/lib/theme";
 
 interface TenantNavProps {
   tenant: string;
@@ -17,36 +19,70 @@ interface TenantNavProps {
   badges?: Record<string, number>;
 }
 
+/** Where the collapsed/expanded choice is remembered, per browser. */
+const SIDEBAR_STORAGE_KEY = "pratibha-sidebar";
+
+function readStoredCollapsed(): boolean {
+  try {
+    return localStorage.getItem(SIDEBAR_STORAGE_KEY) === "collapsed";
+  } catch {
+    return false;
+  }
+}
+
 /**
- * The sidebar marks the current page with aria-current, which both drives the
- * active style and tells a screen reader where it is. Without it every link
- * looked identical and the app gave no sense of place.
+ * The workspace sidebar: brand, the two link groups, the usage meter, help
+ * and the theme switch. It collapses to an icon rail so a crowded pipeline
+ * board gets the width back; the choice is kept in localStorage.
  *
- * Styling here is Tailwind utility classes, not the old .sidebar/.nav-link/
- * etc. CSS. The one exception is the `sidebar` class kept on <nav> itself —
- * it does no styling of its own anymore, it only exists so the untouched
- * `.sidebar .theme-toggle` rule in globals.css (still there, unchanged) can
- * keep giving the imported <ThemeToggle /> its dark-on-indigo coloring,
- * since that component's internal markup isn't ours to add Tailwind classes
- * to. Light/Auto/Dark itself is fully intact — this file doesn't touch it.
+ * Styling lives under `.sidebar` / `.sb-*` in globals.css, keyed off the
+ * `data-collapsed` attribute set here. That keeps the two states (and the
+ * narrow-screen top-bar layout) in one place instead of threading conditional
+ * class strings through every element. Colors reference the --indigo /
+ * --saffron brand tokens so the panel stays one constant color regardless of
+ * the light/dark theme, as the reference design asks.
  *
- * Colors reference the existing --indigo / --saffron design tokens via
- * Tailwind's arbitrary-value syntax (bg-[var(--indigo)]) rather than new
- * hard-coded hex, so this stays wired to the one source of truth in
- * globals.css instead of forking the palette.
+ * The current page is marked with aria-current, which drives the active style
+ * and tells a screen reader where it is.
  */
 export function TenantNav({ tenant, badges }: TenantNavProps) {
   const t = useCopy();
   const pathname = usePathname() ?? "";
 
-  const groups = [
+  // Server-rendered expanded, corrected in an effect: reading localStorage
+  // during render would make the first client render disagree with the HTML.
+  // `ready` suppresses the width transition on that first correction so a
+  // collapsed sidebar does not visibly slide shut on every page load.
+  const [collapsed, setCollapsed] = useState(false);
+  const [ready, setReady] = useState(false);
+
+  useEffect(() => {
+    setCollapsed(readStoredCollapsed());
+    // Let the corrected width paint before transitions are switched on.
+    const id = requestAnimationFrame(() => setReady(true));
+    return () => cancelAnimationFrame(id);
+  }, []);
+
+  const toggle = useCallback(() => {
+    setCollapsed((current) => {
+      const next = !current;
+      try {
+        localStorage.setItem(SIDEBAR_STORAGE_KEY, next ? "collapsed" : "expanded");
+      } catch {
+        // Still collapses for this page; it just will not be remembered.
+      }
+      return next;
+    });
+  }, []);
+
+  const groups: { label: string; links: { href: string; id: string; label: string; icon: NavIconName; exact?: boolean }[] }[] = [
     {
       label: t("copy.portal.nav.group_hiring"),
       links: [
-        { href: `/${tenant}`, id: "Overview", label: t("copy.portal.nav.overview"), exact: true },
-        { href: `/${tenant}/jobs`, id: "Jobs", label: t("copy.portal.nav.jobs") },
-        { href: `/${tenant}/pipeline`, id: "Pipeline", label: t("copy.portal.nav.pipeline") },
-        { href: `/${tenant}/calls`, id: "Calls", label: t("copy.portal.nav.calls") },
+        { href: `/${tenant}`, id: "Overview", label: t("copy.portal.nav.overview"), icon: "overview", exact: true },
+        { href: `/${tenant}/jobs`, id: "Jobs", label: t("copy.portal.nav.jobs"), icon: "jobs" },
+        { href: `/${tenant}/pipeline`, id: "Pipeline", label: t("copy.portal.nav.pipeline"), icon: "pipeline" },
+        { href: `/${tenant}/calls`, id: "Calls", label: t("copy.portal.nav.calls"), icon: "calls" },
       ],
     },
     {
@@ -54,15 +90,15 @@ export function TenantNav({ tenant, badges }: TenantNavProps) {
       links: [
         // Company first: it is the workspace's own identity, and the section
         // most people look for when they arrive here.
-        { href: `/${tenant}/settings/company`, id: "Company profile", label: t("copy.portal.nav.company") },
+        { href: `/${tenant}/settings/company`, id: "Company profile", label: t("copy.portal.nav.company"), icon: "company" },
         // Replaces "Plan & usage": one section, with the meter leading it.
-        { href: `/${tenant}/settings/subscription`, id: "Subscription", label: t("copy.portal.nav.subscription") },
-        { href: `/${tenant}/settings/profile`, id: "My profile", label: t("copy.portal.nav.profile") },
-        { href: `/${tenant}/settings/email`, id: "Email", label: t("copy.portal.nav.email") },
-        { href: `/${tenant}/settings/team`, id: "Team", label: t("copy.portal.nav.team") },
-        { href: `/${tenant}/settings/templates`, id: "Templates", label: t("copy.portal.nav.templates") },
-        { href: `/${tenant}/settings/call-windows`, id: "Call windows", label: t("copy.portal.nav.call_windows") },
-        { href: `/${tenant}/settings/protocols`, id: "Interview", label: t("copy.portal.nav.interview") },
+        { href: `/${tenant}/settings/subscription`, id: "Subscription", label: t("copy.portal.nav.subscription"), icon: "subscription" },
+        { href: `/${tenant}/settings/profile`, id: "My profile", label: t("copy.portal.nav.profile"), icon: "profile" },
+        { href: `/${tenant}/settings/email`, id: "Email", label: t("copy.portal.nav.email"), icon: "email" },
+        { href: `/${tenant}/settings/team`, id: "Team", label: t("copy.portal.nav.team"), icon: "team" },
+        { href: `/${tenant}/settings/templates`, id: "Templates", label: t("copy.portal.nav.templates"), icon: "templates" },
+        { href: `/${tenant}/settings/call-windows`, id: "Call windows", label: t("copy.portal.nav.call_windows"), icon: "callWindows" },
+        { href: `/${tenant}/settings/protocols`, id: "Interview", label: t("copy.portal.nav.interview"), icon: "interview" },
       ],
     },
   ];
@@ -70,44 +106,48 @@ export function TenantNav({ tenant, badges }: TenantNavProps) {
   const isActive = (href: string, exact?: boolean) =>
     exact ? pathname === href : pathname === href || pathname.startsWith(`${href}/`);
 
+  const toggleLabel = collapsed ? "Expand sidebar" : "Collapse sidebar";
+
   return (
-    <nav className="sidebar flex w-60 flex-shrink-0 flex-col gap-1 bg-[var(--indigo)] px-4 pb-4 pt-5 text-white">
-      <Link
-        href={`/${tenant}`}
-        className="mb-1 flex items-center gap-2 pb-4 pl-1 pr-2 text-[15px] font-semibold text-white no-underline hover:no-underline"
-      >
-        <span className="grid h-[26px] w-[26px] flex-none place-items-center rounded-[9px] bg-[var(--saffron)] text-[var(--indigo)]">
-          <BrandMarkIcon />
-        </span>
-        <span className="relative pb-1.5">
-          Pratibha
-          <span className="absolute bottom-0 left-0 h-[2.5px] w-[34px] rounded-full bg-[var(--saffron)]" />
-        </span>
-      </Link>
+    <nav className="sidebar" data-collapsed={collapsed ? "true" : "false"} data-ready={ready ? "true" : "false"} aria-label="Workspace">
+      <div className="sb-head">
+        <Link href={`/${tenant}`} className="sb-brand" title={collapsed ? "Pratibha" : undefined}>
+          <span className="sb-mark">
+            <BrandMarkIcon />
+          </span>
+          <span className="sb-brand-text">
+            <span>Pratibha</span>
+            <small>Hiring agent</small>
+          </span>
+        </Link>
+        <button type="button" className="sb-collapse" onClick={toggle} aria-label={toggleLabel} title={toggleLabel} aria-expanded={!collapsed}>
+          <NavIcon name={collapsed ? "expand" : "collapse"} size={16} />
+        </button>
+      </div>
 
       {groups.map((group) => (
-        <div key={group.links[0].href}>
-          <div className="px-2 pb-1.5 pt-3.5 text-[11px] font-semibold uppercase tracking-wide text-white/40">
+        <div key={group.links[0].href} className="sb-group">
+          <div className="sb-section" aria-hidden={collapsed}>
             {group.label}
           </div>
           {group.links.map((link) => {
             const active = isActive(link.href, link.exact);
+            const count = badges?.[link.id];
             return (
               <Link
                 key={link.href}
                 href={link.href}
                 aria-current={active ? "page" : undefined}
-                className={[
-                  "-ml-[2.5px] flex items-center justify-between gap-2 rounded-lg border-l-[2.5px] py-1.5 pl-[10.5px] pr-2 font-medium no-underline hover:no-underline",
-                  active
-                    ? "border-[var(--saffron)] bg-white/10 font-semibold text-white"
-                    : "border-transparent text-white/70 hover:bg-white/5 hover:text-white",
-                ].join(" ")}
+                className="sb-link"
+                title={collapsed ? link.label : undefined}
               >
-                <span>{link.label}</span>
-                {badges?.[link.id] ? (
-                  <span className="inline-flex h-[19px] min-w-[19px] flex-none items-center justify-center rounded-full bg-[var(--saffron)] px-1.5 text-[11px] font-bold leading-none text-[var(--indigo)]">
-                    {badges[link.id]}
+                <span className="sb-ico">
+                  <NavIcon name={link.icon} />
+                </span>
+                <span className="sb-label">{link.label}</span>
+                {count ? (
+                  <span className="sb-badge" aria-label={`${count} ${link.label}`}>
+                    {count}
                   </span>
                 ) : null}
               </Link>
@@ -116,21 +156,25 @@ export function TenantNav({ tenant, badges }: TenantNavProps) {
         </div>
       ))}
 
-      <QuotaMeters tenant={tenant} />
+      <div className="sb-foot">
+        <QuotaMeters tenant={tenant} collapsed={collapsed} />
 
-      <button
-        type="button"
-        className="mt-3.5 flex w-full items-start gap-2.5 rounded-xl border border-white/10 bg-white/5 px-[13px] py-3 text-left text-white hover:bg-white/10"
-      >
-        <span className="mt-[5px] h-2 w-2 flex-none rounded-full bg-[var(--saffron)]" />
-        <span>
-          <b className="block text-[13.5px] font-semibold">{t("copy.portal.nav.help_title")}</b>
-          <span className="mt-px block text-xs text-white/60">{t("copy.portal.nav.help_sub")}</span>
-        </span>
-      </button>
+        <button
+          type="button"
+          className="sb-help"
+          title={collapsed ? t("copy.portal.nav.help_title") : undefined}
+          aria-label={collapsed ? t("copy.portal.nav.help_title") : undefined}
+        >
+          <span className="sb-ico">
+            <NavIcon name="help" />
+          </span>
+          <span className="sb-help-text">
+            <b>{t("copy.portal.nav.help_title")}</b>
+            <span>{t("copy.portal.nav.help_sub")}</span>
+          </span>
+        </button>
 
-      <div className="mt-3">
-        <ThemeToggle />
+        <div className="sb-theme">{collapsed ? <CompactThemeToggle /> : <ThemeToggle />}</div>
       </div>
     </nav>
   );
@@ -138,12 +182,54 @@ export function TenantNav({ tenant, badges }: TenantNavProps) {
 
 function BrandMarkIcon() {
   return (
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
       <path
         d="M4 5.5C4 4.67 4.67 4 5.5 4h13c.83 0 1.5.67 1.5 1.5v9c0 .83-.67 1.5-1.5 1.5H9.7l-3.9 3.4c-.5.44-1.3.09-1.3-.58V16H5.5C4.67 16 4 15.33 4 14.5v-9Z"
         fill="currentColor"
       />
     </svg>
+  );
+}
+
+const THEME_ORDER: Theme[] = ["light", "system", "dark"];
+const THEME_ICON: Record<Theme, NavIconName> = { light: "sun", system: "monitor", dark: "moon" };
+const THEME_NAME: Record<Theme, string> = { light: "Light", system: "Auto", dark: "Dark" };
+
+/**
+ * The collapsed rail has no room for the three-way Light/Auto/Dark toggle, so
+ * one button cycles through the same three values, reading and writing the
+ * same storage key as ThemeToggle so the two never disagree.
+ */
+function CompactThemeToggle() {
+  const [theme, setTheme] = useState<Theme>("system");
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    try {
+      const stored = localStorage.getItem(THEME_STORAGE_KEY);
+      if (isTheme(stored)) setTheme(stored);
+    } catch {
+      // Private mode: keep the default.
+    }
+    setMounted(true);
+  }, []);
+
+  function cycle() {
+    const next = THEME_ORDER[(THEME_ORDER.indexOf(theme) + 1) % THEME_ORDER.length];
+    setTheme(next);
+    applyTheme(next);
+    try {
+      localStorage.setItem(THEME_STORAGE_KEY, next);
+    } catch {
+      // Applies for this page only.
+    }
+  }
+
+  const label = mounted ? `Theme: ${THEME_NAME[theme]} (click to change)` : "Colour theme";
+  return (
+    <button type="button" className="sb-theme-compact" onClick={cycle} title={label} aria-label={label}>
+      <NavIcon name={THEME_ICON[theme]} />
+    </button>
   );
 }
 
@@ -158,9 +244,10 @@ function BrandMarkIcon() {
  *
  * Renders nothing until the numbers arrive, and nothing ever on an unlimited
  * plan: a progress bar that can never fill is noise in a sidebar someone looks
- * at all day.
+ * at all day. Collapsed, it shrinks to the bars alone with the figures in a
+ * tooltip, so the rail still shows at a glance when minutes are running low.
  */
-function QuotaMeters({ tenant }: { tenant: string }) {
+function QuotaMeters({ tenant, collapsed }: { tenant: string; collapsed: boolean }) {
   const [usage, setUsage] = useState<{
     meter: { interviewMinutesUsed: number; screeningsUsed: number };
     limits: { interviewMinutes: number | null; screenings: number | null };
@@ -194,31 +281,51 @@ function QuotaMeters({ tenant }: { tenant: string }) {
 
   if (!showMinutes && screeningLimit === null) return null;
 
+  const minutesPct = showMinutes ? Math.min(100, (minutes.used / minutes.limit!) * 100) : 0;
+  const screeningPct = screeningLimit !== null ? Math.min(100, (usage.meter.screeningsUsed / screeningLimit) * 100) : 0;
+  const minutesTone = minutes.level === "exhausted" ? "danger" : minutes.level === "warning" ? "warning" : "ok";
+
+  if (collapsed) {
+    const summary = [
+      showMinutes ? `Interview minutes: ${minutes.used} / ${minutes.limit}` : null,
+      screeningLimit !== null ? `CV screenings: ${usage.meter.screeningsUsed} / ${screeningLimit}` : null,
+    ]
+      .filter(Boolean)
+      .join("\n");
+    return (
+      <div className="sb-meters sb-meters-compact" title={summary} aria-label={summary} role="img">
+        {showMinutes && (
+          <div className="sb-bar" data-tone={minutesTone}>
+            <div style={{ width: `${minutesPct}%` }} />
+          </div>
+        )}
+        {screeningLimit !== null && (
+          <div className="sb-bar" data-tone="ok">
+            <div style={{ width: `${screeningPct}%` }} />
+          </div>
+        )}
+      </div>
+    );
+  }
+
   return (
-    <div className="mt-3.5 px-1 text-xs text-white/65">
+    <div className="sb-meters">
       {showMinutes && (
-        <div className="mb-2.5 last:mb-0">
-          Interview minutes
-          <span className="float-right font-semibold text-white">
-            {minutes.used} / {minutes.limit}
-          </span>
-          <div className="mt-1.5 h-[5px] overflow-hidden rounded-full bg-white/15">
-            <div
-              className={`h-full rounded-full ${
-                minutes.level === "exhausted"
-                  ? "bg-[var(--danger)]"
-                  : minutes.level === "warning"
-                    ? "bg-[var(--warning)]"
-                    : "bg-[var(--saffron)]"
-              }`}
-              style={{ width: `${Math.min(100, (minutes.used / minutes.limit!) * 100)}%` }}
-            />
+        <div className="sb-meter">
+          <div className="sb-meter-row">
+            <span>Interview minutes</span>
+            <b>
+              {minutes.used} / {minutes.limit}
+            </b>
+          </div>
+          <div className="sb-bar" data-tone={minutesTone}>
+            <div style={{ width: `${minutesPct}%` }} />
           </div>
 
           {/* Customers reason in interviews and are billed in minutes. Always
               "roughly": it is an estimate, and saying so is what stops it being
               quoted back at us. */}
-          <div className="mt-1 text-white/50">
+          <div className="sb-meter-hint">
             {minutes.remaining} left
             {minutes.approximateInterviewsRemaining !== null &&
               ` · roughly ${minutes.approximateInterviewsRemaining} ${
@@ -227,30 +334,27 @@ function QuotaMeters({ tenant }: { tenant: string }) {
           </div>
 
           {minutes.level === "exhausted" ? (
-            <div className="mt-1.5 rounded bg-[var(--danger-soft)] px-1.5 py-1 text-[var(--danger)]">
+            <div className="sb-meter-note" data-tone="danger">
               Out of minutes. Further interviews bill as overage.
             </div>
           ) : minutes.level === "warning" ? (
-            <div className="mt-1.5 rounded bg-[var(--warning-soft)] px-1.5 py-1 text-[var(--warning)]">
-              {Math.round((minutes.used / minutes.limit!) * 100)}% of your minutes used.
+            <div className="sb-meter-note" data-tone="warning">
+              {Math.round(minutesPct)}% of your minutes used.
             </div>
           ) : null}
         </div>
       )}
 
       {screeningLimit !== null && (
-        <div className="mb-2.5 last:mb-0">
-          CV screenings
-          <span className="float-right font-semibold text-white">
-            {usage.meter.screeningsUsed} / {screeningLimit}
-          </span>
-          <div className="mt-1.5 h-[5px] overflow-hidden rounded-full bg-white/15">
-            <div
-              className="h-full rounded-full bg-[var(--saffron)]"
-              style={{
-                width: `${Math.min(100, (usage.meter.screeningsUsed / screeningLimit) * 100)}%`,
-              }}
-            />
+        <div className="sb-meter">
+          <div className="sb-meter-row">
+            <span>CV screenings</span>
+            <b>
+              {usage.meter.screeningsUsed} / {screeningLimit}
+            </b>
+          </div>
+          <div className="sb-bar" data-tone="ok">
+            <div style={{ width: `${screeningPct}%` }} />
           </div>
         </div>
       )}

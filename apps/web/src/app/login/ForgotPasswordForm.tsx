@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import ThemeToggle from "@/components/ThemeToggle";
+import AuthShell from "@/components/AuthShell";
+import { NavIcon } from "@/components/NavIcons";
 import { useCopy } from "@/lib/copy-client";
 
 /**
@@ -42,30 +43,33 @@ export default function ForgotPasswordForm() {
   }
 
   return (
-    <main className="auth-wrap">
-      {/* No sidebar on the auth screens, so the toggle floats. */}
-      <ThemeToggle floating />
-      <div className="auth-card">
-        <div style={{ display: "flex", alignItems: "center", gap: 9, marginBottom: 22 }}>
-          <span className="brand-mark">P</span>
-          <strong style={{ fontSize: 15 }}>Pratibha</strong>
+    <AuthShell>
+      <header className="au-head">
+        <h1>{t("copy.auth.forgot.title")}</h1>
+        <p>{t("copy.auth.forgot.subtitle")}</p>
+      </header>
+
+      {sentTo ? (
+        <div className="au-note is-ok" role="status">
+          <NavIcon name="check" size={15} />
+          <span>{t("copy.auth.forgot.sent", { email: sentTo })}</span>
         </div>
+      ) : (
+        <form onSubmit={handleSubmit} className="au-form">
+          {error && (
+            <div className="au-note is-bad" role="alert">
+              <NavIcon name="alert" size={15} />
+              <span>{error}</span>
+            </div>
+          )}
 
-        <h1 style={{ fontSize: 21 }}>{t("copy.auth.forgot.title")}</h1>
-        <p className="muted" style={{ marginBottom: 22 }}>
-          {t("copy.auth.forgot.subtitle")}
-        </p>
-
-        {sentTo ? (
-          <div className="notice notice-success">{t("copy.auth.forgot.sent", { email: sentTo })}</div>
-        ) : (
-          <form onSubmit={handleSubmit} className="stack">
-            {error && <div className="notice notice-error">{error}</div>}
-
-            <div>
-              <label htmlFor="email">{t("copy.auth.forgot.email_label")}</label>
+          <div className="au-field">
+            <label htmlFor="email">{t("copy.auth.forgot.email_label")}</label>
+            <div className="au-input-wrap">
+              <NavIcon name="email" size={16} />
               <input
                 id="email"
+                className="au-input"
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
@@ -74,17 +78,30 @@ export default function ForgotPasswordForm() {
                 required
               />
             </div>
+          </div>
 
-            <button type="submit" className="primary" disabled={loading} style={{ width: "100%" }}>
-              {loading ? t("copy.auth.forgot.submitting") : t("copy.auth.forgot.submit")}
-            </button>
-          </form>
-        )}
+          <button type="submit" className="au-btn" disabled={loading}>
+            {loading ? (
+              <>
+                <span className="au-spin" aria-hidden="true" />
+                {t("copy.auth.forgot.submitting")}
+              </>
+            ) : (
+              <>
+                <NavIcon name="send" size={15} />
+                {t("copy.auth.forgot.submit")}
+              </>
+            )}
+          </button>
+        </form>
+      )}
 
-        <p className="muted" style={{ marginTop: 20, textAlign: "center", fontSize: 13 }}>
-          <Link href="/login">{t("copy.auth.forgot.back_link")}</Link>
-        </p>
-      </div>
-    </main>
+      <p className="au-alt">
+        <Link href="/login" className="au-back">
+          <NavIcon name="arrowUp" size={14} className="au-arrow-back" />
+          {t("copy.auth.forgot.back_link")}
+        </Link>
+      </p>
+    </AuthShell>
   );
 }

@@ -252,7 +252,7 @@ export default function CallWindowsPage({ params }: { params: { tenant: string }
                   className={`h-1.5 w-full ${
                     always
                       ? "bg-gradient-to-r from-[var(--success)] to-[var(--success)]/60"
-                      : "bg-gradient-to-r from-[var(--accent)] to-[var(--violet,#8B5CF6)]"
+                      : "bg-gradient-to-r from-[var(--accent)] to-[var(--violet,#14B8A6)]"
                   }`}
                 />
 

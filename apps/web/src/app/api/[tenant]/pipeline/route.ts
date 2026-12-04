@@ -24,13 +24,18 @@ export async function GET(request: NextRequest, { params }: { params: { tenant: 
       const pageSize = Math.max(5, Math.min(200, settings.pageSize || 25));
 
       const [data, jobs, meter, extra] = await Promise.all([
-        pipelinePage(tx, ctx.tenant.id, {
-          view,
-          jobId: sp.get("jobId") || undefined,
-          q: sp.get("q") || undefined,
-          page: Number(sp.get("page")) || 1,
-          pageSize,
-        }),
+        pipelinePage(
+          tx,
+          ctx.tenant.id,
+          {
+            view,
+            jobId: sp.get("jobId") || undefined,
+            q: sp.get("q") || undefined,
+            page: Number(sp.get("page")) || 1,
+            pageSize,
+          },
+          settings.suggestThreshold
+        ),
         tx.job.findMany({
           where: { deletedAt: null, status: { in: ["open", "paused", "draft"] } },
           orderBy: { createdAt: "desc" },

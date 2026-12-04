@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { NavIcon } from "@/components/NavIcons";
 import { useCopy } from "@/lib/copy-client";
 
 interface TeamMember {
@@ -10,47 +11,21 @@ interface TeamMember {
   role: string;
 }
 
-const ROLE_META: Record<string, { label: string; gradient: string; chip: string }> = {
-  owner: {
-    label: "Owner",
-    gradient: "from-[var(--accent)] to-[var(--accent-hover)]",
-    chip: "border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent)]",
-  },
-  admin: {
-    label: "Admin",
-    gradient: "from-[var(--warning)] to-[var(--warning)]/70",
-    chip: "border-[var(--warning-border)] bg-[var(--warning-soft)] text-[var(--warning)]",
-  },
-  reviewer: {
-    label: "Reviewer",
-    gradient: "from-[var(--success)] to-[var(--success)]/70",
-    chip: "border-[var(--success-border)] bg-[var(--success-soft)] text-[var(--success)]",
-  },
-  viewer: {
-    label: "Viewer",
-    gradient: "from-[var(--text-muted)] to-[var(--text-subtle)]",
-    chip: "border-[var(--border)] bg-[var(--surface-2)] text-[var(--text-muted)]",
-  },
+const ROLE_ORDER = ["owner", "admin", "reviewer", "viewer"] as const;
+const ROLE_LABEL: Record<string, string> = { owner: "Owner", admin: "Admin", reviewer: "Reviewer", viewer: "Viewer" };
+
+const roleLabel = (role: string) => ROLE_LABEL[role] ?? role;
+const roleRank = (role: string) => {
+  const i = (ROLE_ORDER as readonly string[]).indexOf(role);
+  return i === -1 ? ROLE_ORDER.length : i;
 };
 
-const roleMeta = (role: string) => ROLE_META[role] ?? ROLE_META.viewer;
-
-function PeopleIcon({ className = "h-5 w-5" }: { className?: string }) {
-  return (
-    <svg className={className} viewBox="0 0 24 24" fill="none">
-      <circle cx="9" cy="8" r="3" stroke="currentColor" strokeWidth="1.6" />
-      <path d="M3.5 19c.7-3 2.9-4.5 5.5-4.5s4.8 1.5 5.5 4.5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-      <path d="M15.5 6.2c1.3.3 2.2 1.4 2.2 2.8 0 1.4-.9 2.5-2.2 2.8M17.5 14.6c1.9.5 3.2 1.9 3.7 4.4" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-    </svg>
-  );
-}
-
-function CheckIcon({ className = "h-4 w-4" }: { className?: string }) {
-  return (
-    <svg className={className} viewBox="0 0 24 24" fill="none">
-      <path d="M5 12.5 9.5 17 19 7" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  );
+/** "AR" for Anita Rao, "H" for hr@…, "?" when there is nothing to go on. */
+function initials(member: TeamMember) {
+  const parts = (member.name ?? "").trim().split(/\s+/).filter(Boolean);
+  if (parts.length >= 2) return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return member.email.trim().charAt(0).toUpperCase() || "?";
 }
 
 export default function TeamPage({ params }: { params: { tenant: string } }) {
@@ -92,92 +67,86 @@ export default function TeamPage({ params }: { params: { tenant: string } }) {
     setMembers((prev) => [...prev, data.user ?? { id: email, email, role }]);
   }
 
-  const inputCls =
-    "w-full rounded-xl border border-[var(--border-strong)] bg-[var(--surface)] px-3.5 py-2.5 text-sm text-[var(--text)] outline-none transition focus:border-[var(--accent)] focus:ring-4 focus:ring-[var(--accent)]/15";
-  const labelCls = "mb-1.5 block text-sm font-semibold text-[var(--text)]";
-  const cardCls = "rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-5 shadow-[var(--shadow-sm)] sm:p-6";
+  // Owners first, then admins, reviewers, viewers; the API order within a role.
+  const sorted = members.map((m, i) => ({ m, i })).sort((a, b) => roleRank(a.m.role) - roleRank(b.m.role) || a.i - b.i).map((x) => x.m);
+  const roleCounts = ROLE_ORDER.map((r) => ({ role: r, count: members.filter((m) => m.role === r).length })).filter((x) => x.count > 0);
 
   return (
-    <div className="w-full">
-      <div className="mb-1 flex items-center gap-3">
-        <div className="grid h-11 w-11 flex-none place-items-center rounded-2xl bg-gradient-to-br from-[var(--accent)] to-[var(--accent-hover)] text-white shadow-lg shadow-[var(--accent)]/25">
-          <PeopleIcon />
-        </div>
-        <h1 className="!mb-0">{t("copy.portal.settings.team.title")}</h1>
+    <div className="tm">
+      <div className="tm-head">
+        <h1>{t("copy.portal.settings.team.title")}</h1>
+        <p>{t("copy.portal.settings.team.intro")}</p>
       </div>
-      <p className="muted mb-6">{t("copy.portal.settings.team.intro")}</p>
 
       {error && (
-        <div className="mb-5 rounded-xl border border-[var(--danger-border)] bg-[var(--danger-soft)] px-4 py-3 text-sm text-[var(--danger)]">
+        <div className="tm-notice is-error" role="alert">
+          <NavIcon name="alert" size={16} />
           {error}
         </div>
       )}
       {message && (
-        <div className="mb-5 flex items-center gap-2 rounded-xl border border-[var(--success-border)] bg-[var(--success-soft)] px-4 py-3 text-sm text-[var(--success)]">
-          <CheckIcon className="flex-none" />
+        <div className="tm-notice is-ok" role="status">
+          <NavIcon name="check" size={16} />
           {message}
         </div>
       )}
 
-      <div className="grid grid-cols-1 gap-6 xl:grid-cols-[1fr_360px]">
-        {/* Members list takes the flexible left column so it's the visual
-            anchor of the page; invite form sits in a fixed sidebar, the same
-            split used on the other settings pages. */}
-        <div className={cardCls}>
-          <div className="mb-4 flex items-center justify-between">
-            <h3 className="text-base font-semibold text-[var(--text)]">Members</h3>
-            <span className="rounded-full border border-[var(--border)] bg-[var(--surface-2)] px-2.5 py-1 text-xs font-semibold text-[var(--text-muted)]">
-              {members.length}
-            </span>
+      <section className="tm-hero" aria-labelledby="tm-members-h">
+        <div className="tm-main">
+          <div className="tm-main-head">
+            <div className="tm-count">
+              <b>{members.length}</b>
+              <div className="tm-count-text">
+                <h2 id="tm-members-h">{members.length === 1 ? "Member" : "Members"}</h2>
+                <span>in this workspace</span>
+              </div>
+            </div>
+            {roleCounts.length > 0 && (
+              <ul className="tm-roles" aria-label="Roles">
+                {roleCounts.map((x) => (
+                  <li key={x.role} data-role={x.role}>
+                    <i aria-hidden />
+                    {x.count} {roleLabel(x.role)}
+                    {x.count !== 1 && "s"}
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
 
           {members.length === 0 ? (
-            <div className="flex flex-col items-center rounded-2xl border border-dashed border-[var(--border-strong)] bg-[var(--surface-2)] py-12 text-center">
-              <div className="mb-3 grid h-12 w-12 place-items-center rounded-2xl bg-gradient-to-br from-[var(--accent)] to-[var(--accent-hover)] text-white">
-                <PeopleIcon className="h-5 w-5" />
-              </div>
-              <p className="text-sm text-[var(--text-muted)]">No team members yet.</p>
+            <div className="tm-empty">
+              <span className="tm-empty-ico" aria-hidden>
+                <NavIcon name="team" size={20} />
+              </span>
+              <p>No team members yet.</p>
             </div>
           ) : (
-            <ul className="flex flex-col gap-2.5">
-              {members.map((member) => {
-                const meta = roleMeta(member.role);
-                const initial = (member.name || member.email).trim().charAt(0).toUpperCase() || "?";
-                return (
-                  <li
-                    key={member.id}
-                    className="flex items-center justify-between gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3 transition hover:border-[var(--accent-border)]"
-                  >
-                    <div className="flex min-w-0 items-center gap-3">
-                      <div
-                        className={`grid h-9 w-9 flex-none place-items-center rounded-full bg-gradient-to-br text-sm font-bold text-white ${meta.gradient}`}
-                      >
-                        {initial}
-                      </div>
-                      <div className="min-w-0">
-                        {member.name && (
-                          <div className="truncate text-sm font-semibold text-[var(--text)]">{member.name}</div>
-                        )}
-                        <div className="truncate text-sm text-[var(--text-muted)]">{member.email}</div>
-                      </div>
-                    </div>
-                    <span className={`flex-none rounded-full border px-2.5 py-1 text-xs font-semibold ${meta.chip}`}>
-                      {meta.label}
-                    </span>
-                  </li>
-                );
-              })}
+            <ul className="tm-list" role="list">
+              {sorted.map((member) => (
+                <li key={member.id} className="tm-row">
+                  <span className="tm-ava" data-role={member.role} aria-hidden>
+                    {initials(member)}
+                  </span>
+                  <div className="tm-row-text">
+                    {member.name && <b>{member.name}</b>}
+                    <span>{member.email}</span>
+                  </div>
+                  <span className="tm-pill" data-role={member.role}>
+                    <i aria-hidden />
+                    {roleLabel(member.role)}
+                  </span>
+                </li>
+              ))}
             </ul>
           )}
         </div>
 
-        <div className={`${cardCls} xl:sticky xl:top-6 xl:self-start`}>
-          <h3 className="mb-4 text-base font-semibold text-[var(--text)]">Invite user</h3>
-          <form onSubmit={handleSubmit}>
-            <div className="mb-4">
-              <label htmlFor="email" className={labelCls}>
-                Email
-              </label>
+        <aside className="tm-invite" aria-labelledby="tm-invite-h">
+          <span className="tm-eyebrow" id="tm-invite-h">Invite a teammate</span>
+          <form onSubmit={handleSubmit} className="tm-form">
+            <div className="tm-field">
+              <label htmlFor="email">Email</label>
               <input
                 id="email"
                 type="email"
@@ -185,35 +154,50 @@ export default function TeamPage({ params }: { params: { tenant: string } }) {
                 onChange={(e) => setEmail(e.target.value)}
                 required
                 placeholder="teammate@company.com"
-                className={inputCls}
               />
             </div>
-            <div className="mb-5">
-              <label htmlFor="role" className={labelCls}>
-                Role
-              </label>
-              <select id="role" value={role} onChange={(e) => setRole(e.target.value)} className={inputCls}>
-                <option value="admin">Admin</option>
-                <option value="reviewer">Reviewer</option>
-                <option value="viewer">Viewer</option>
-              </select>
+            <div className="tm-field">
+              <label htmlFor="role">Role</label>
+              <span className="tm-select">
+                <select id="role" value={role} onChange={(e) => setRole(e.target.value)}>
+                  <option value="admin">Admin</option>
+                  <option value="reviewer">Reviewer</option>
+                  <option value="viewer">Viewer</option>
+                </select>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden>
+                  <path d="m6 9 6 6 6-6" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              </span>
             </div>
-            <button
-              type="submit"
-              disabled={loading}
-              className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[var(--accent)] to-[var(--accent-hover)] px-5 py-2.5 text-sm font-semibold text-white shadow-md shadow-[var(--accent)]/25 transition hover:shadow-lg hover:shadow-[var(--accent)]/30 disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              {loading && (
-                <svg className="h-4 w-4 animate-spin" viewBox="0 0 24 24" fill="none">
+            <button type="submit" disabled={loading} className="tm-btn">
+              {loading ? (
+                <svg className="tm-spin" width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden>
                   <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
                   <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 0 1 8-8v4a4 4 0 0 0-4 4H4Z" />
                 </svg>
+              ) : (
+                <NavIcon name="userPlus" size={16} />
               )}
               {loading ? "Inviting..." : "Invite"}
             </button>
           </form>
-        </div>
-      </div>
+          <p className="tm-invite-note">They sign up with this email and arrive in the workspace with this role.</p>
+          <ul className="tm-role-guide" aria-label="What each role can do">
+            <li data-role="admin">
+              <i aria-hidden />
+              <span><b>Admin</b> runs hiring, not team or billing</span>
+            </li>
+            <li data-role="reviewer">
+              <i aria-hidden />
+              <span><b>Reviewer</b> approves shortlists</span>
+            </li>
+            <li data-role="viewer">
+              <i aria-hidden />
+              <span><b>Viewer</b> reads, never changes</span>
+            </li>
+          </ul>
+        </aside>
+      </section>
     </div>
   );
 }

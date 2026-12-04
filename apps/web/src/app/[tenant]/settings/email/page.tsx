@@ -1,7 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState, type KeyboardEvent, type ReactNode } from "react";
+import Link from "next/link";
 import Time from "@/components/Time";
+import { NavIcon } from "@/components/NavIcons";
 import { useCopy } from "@/lib/copy-client";
 
 type Provider = "gmail" | "outlook" | "imap" | "forward_alias";
@@ -46,21 +48,6 @@ interface TestResult {
   hint?: string | null;
 }
 
-// Share Tailwind fragments so every field/card across this page (and the
-// nested ConnectionRow) stays visually identical.
-const labelCls = "mb-1.5 block text-sm font-semibold text-[var(--text)]";
-const hintCls = "mt-1.5 text-xs text-[var(--text-muted)]";
-const inputCls =
-  "w-full rounded-xl border border-[var(--border-strong)] bg-[var(--surface)] px-3.5 py-2.5 text-sm text-[var(--text)] outline-none transition focus:border-[var(--accent)] focus:ring-4 focus:ring-[var(--accent)]/15";
-const cardCls = "rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-5 shadow-[var(--shadow-sm)] sm:p-6";
-const primaryBtn =
-  "inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[var(--accent)] to-[var(--accent-hover)] px-5 py-2.5 text-sm font-semibold text-white shadow-md shadow-[var(--accent)]/25 transition hover:shadow-lg hover:shadow-[var(--accent)]/30 disabled:cursor-not-allowed disabled:opacity-50 disabled:shadow-none";
-const secondaryBtn =
-  "inline-flex items-center justify-center gap-2 rounded-xl border border-[var(--border-strong)] bg-[var(--surface)] px-4 py-2.5 text-sm font-semibold text-[var(--text)] transition hover:border-[var(--accent-border)] hover:bg-[var(--accent-soft)] hover:text-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-50";
-const dangerBtn =
-  "inline-flex items-center justify-center gap-2 rounded-xl border border-[var(--danger-border)] bg-[var(--surface)] px-4 py-2.5 text-sm font-semibold text-[var(--danger)] transition hover:bg-[var(--danger-soft)]";
-const noteCls = "rounded-2xl border border-[var(--warning-border)] bg-[var(--warning-soft)] px-4 py-3 text-sm text-[var(--warning)]";
-
 const PROVIDER_LABEL: Record<Provider, string> = {
   gmail: "Gmail",
   outlook: "Outlook",
@@ -83,27 +70,34 @@ const IMAP_PRESETS: { id: string; label: string; host: string | null }[] = [
   { id: "other", label: "Other (enter the server)", host: "" },
 ];
 
-function MailIcon({ className = "h-5 w-5" }: { className?: string }) {
-  return (
-    <svg className={className} viewBox="0 0 24 24" fill="none">
-      <rect x="3" y="5" width="18" height="14" rx="2.2" stroke="currentColor" strokeWidth="1.6" />
-      <path d="m4 7 8 6 8-6" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  );
+/** APG tabs keyboard: Left/Right wrap, Home/End jump; activation is the tab's own onClick. */
+function tabKeys(e: KeyboardEvent<HTMLElement>) {
+  if (!["ArrowRight", "ArrowLeft", "Home", "End"].includes(e.key)) return;
+  const tabs = Array.from(e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
+  if (tabs.length === 0) return;
+  const i = Math.max(0, tabs.indexOf((e.target as HTMLElement).closest('[role="tab"]') as HTMLButtonElement));
+  const n = e.key === "Home" ? 0 : e.key === "End" ? tabs.length - 1 : (i + (e.key === "ArrowRight" ? 1 : tabs.length - 1)) % tabs.length;
+  e.preventDefault();
+  tabs[n].focus();
+  tabs[n].click();
 }
 
-function ForwardIcon({ className = "h-5 w-5" }: { className?: string }) {
-  return (
-    <svg className={className} viewBox="0 0 24 24" fill="none">
-      <path d="M14 5l6 6-6 6" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-      <path d="M20 11H10a6 6 0 0 0-6 6v1" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-    </svg>
-  );
+type Tone = "ok" | "warn" | "bad" | "mute";
+
+/** One reading of a mailbox's state, shared by the rows and the header. */
+function statusOf(conn: EmailConnection): { tone: Tone; text: string; paused: boolean } {
+  const isForward = conn.provider === "forward_alias";
+  const paused = conn.paused ?? conn.status === "revoked";
+  const waiting = isForward && !conn.lastPollAt && !paused && conn.status !== "error";
+  if (paused) return { tone: "mute", text: "Paused", paused };
+  if (conn.status === "error") return { tone: "bad", text: "Error", paused };
+  if (waiting) return { tone: "warn", text: "Waiting for mail", paused };
+  return { tone: "ok", text: "Active", paused };
 }
 
-function GoogleIcon({ className = "h-5 w-5" }: { className?: string }) {
+function GoogleIcon({ size = 18 }: { size?: number }) {
   return (
-    <svg className={className} viewBox="0 0 24 24" aria-hidden>
+    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden>
       <path fill="#4285F4" d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.5h6.5a5.6 5.6 0 0 1-2.4 3.6v3h3.9c2.2-2.1 3.5-5.1 3.5-8.8Z" />
       <path fill="#34A853" d="M12 24c3.2 0 6-1.1 8-2.9l-3.9-3c-1.1.7-2.5 1.2-4.1 1.2-3.1 0-5.8-2.1-6.7-5H1.3v3.1A12 12 0 0 0 12 24Z" />
       <path fill="#FBBC05" d="M5.3 14.3a7.2 7.2 0 0 1 0-4.6V6.6h-4a12 12 0 0 0 0 10.8l4-3.1Z" />
@@ -112,9 +106,9 @@ function GoogleIcon({ className = "h-5 w-5" }: { className?: string }) {
   );
 }
 
-function MicrosoftIcon({ className = "h-5 w-5" }: { className?: string }) {
+function MicrosoftIcon({ size = 18 }: { size?: number }) {
   return (
-    <svg className={className} viewBox="0 0 24 24" aria-hidden>
+    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden>
       <path fill="#F25022" d="M2 2h9.5v9.5H2z" />
       <path fill="#7FBA00" d="M12.5 2H22v9.5h-9.5z" />
       <path fill="#00A4EF" d="M2 12.5h9.5V22H2z" />
@@ -123,36 +117,37 @@ function MicrosoftIcon({ className = "h-5 w-5" }: { className?: string }) {
   );
 }
 
-function CheckIcon({ className = "h-4 w-4" }: { className?: string }) {
+function ForwardIcon({ size = 18 }: { size?: number }) {
   return (
-    <svg className={className} viewBox="0 0 24 24" fill="none">
-      <path d="M5 12.5 9.5 17 19 7" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden>
+      <path d="M14 5l6 6-6 6" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M20 11H10a6 6 0 0 0-6 6v1" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
     </svg>
   );
 }
 
-function ChevronIcon({ open, className = "h-4 w-4" }: { open: boolean; className?: string }) {
+function ChevronIcon({ open }: { open?: boolean }) {
   return (
-    <svg className={`${className} transition-transform ${open ? "rotate-180" : ""}`} viewBox="0 0 24 24" fill="none">
-      <path d="m6 9 6 6 6-6" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+    <svg className={`em-chev${open ? " is-open" : ""}`} width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden>
+      <path d="m6 9 6 6 6-6" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
 }
 
-function Spinner({ className = "h-4 w-4" }: { className?: string }) {
+function Spinner() {
   return (
-    <svg className={`${className} animate-spin`} viewBox="0 0 24 24" fill="none">
+    <svg className="em-spin" width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden>
       <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
       <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 0 1 8-8v4a4 4 0 0 0-4 4H4Z" />
     </svg>
   );
 }
 
-function ProviderIcon({ provider, className = "h-5 w-5" }: { provider: Provider; className?: string }) {
-  if (provider === "gmail") return <GoogleIcon className={className} />;
-  if (provider === "outlook") return <MicrosoftIcon className={className} />;
-  if (provider === "forward_alias") return <ForwardIcon className={className} />;
-  return <MailIcon className={className} />;
+function ProviderIcon({ provider, size = 18 }: { provider: Provider; size?: number }) {
+  if (provider === "gmail") return <GoogleIcon size={size} />;
+  if (provider === "outlook") return <MicrosoftIcon size={size} />;
+  if (provider === "forward_alias") return <ForwardIcon size={size} />;
+  return <NavIcon name="email" size={size} />;
 }
 
 function CopyButton({ value }: { value: string }) {
@@ -160,7 +155,8 @@ function CopyButton({ value }: { value: string }) {
   return (
     <button
       type="button"
-      className={`${secondaryBtn} flex-none py-2`}
+      className="em-btn em-btn-line em-btn-sm"
+      disabled={!value}
       onClick={() => {
         navigator.clipboard?.writeText(value).then(() => {
           setCopied(true);
@@ -168,7 +164,7 @@ function CopyButton({ value }: { value: string }) {
         });
       }}
     >
-      {copied ? <CheckIcon /> : null}
+      <NavIcon name={copied ? "check" : "copy"} size={13} />
       {copied ? "Copied" : "Copy"}
     </button>
   );
@@ -373,26 +369,24 @@ export default function EmailSettingsPage({ params }: { params: { tenant: string
     { id: "forward_alias", title: "Forwarding", desc: "No password: forward mail to us" },
   ];
 
+  const attention = connections.filter((c) => statusOf(c).tone === "bad").length;
+
   const imapForm = (
     <>
-      <div className="grid grid-cols-1 gap-x-5 gap-y-5 sm:grid-cols-2">
-        <div>
-          <label htmlFor="address" className={labelCls}>
-            Email address
-          </label>
+      <div className="em-grid2">
+        <div className="em-field">
+          <label htmlFor="address">Email address</label>
           <input
             id="address"
             type="email"
             value={address}
             onChange={(e) => setAddress(e.target.value)}
             placeholder={preset === "gmail" ? "you@gmail.com" : "you@yourcompany.com"}
-            className={inputCls}
+            className="em-input"
           />
         </div>
-        <div>
-          <label htmlFor="password" className={labelCls}>
-            {preset === "gmail" ? "App Password" : "Mailbox password"}
-          </label>
+        <div className="em-field">
+          <label htmlFor="password">{preset === "gmail" ? "App Password" : "Mailbox password"}</label>
           <input
             id="password"
             type="password"
@@ -400,12 +394,12 @@ export default function EmailSettingsPage({ params }: { params: { tenant: string
             onChange={(e) => setPassword(e.target.value)}
             autoComplete="new-password"
             placeholder={preset === "gmail" ? "16-letter App Password" : "the password you use for webmail"}
-            className={inputCls}
+            className="em-input"
           />
           {preset === "gmail" && (
-            <p className={hintCls}>
+            <p className="em-hint">
               Needs 2-Step Verification. Create one at{" "}
-              <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noreferrer" className="text-[var(--accent)] underline">
+              <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noreferrer">
                 myaccount.google.com/apppasswords
               </a>
               , and make sure IMAP is on in Gmail settings.
@@ -415,26 +409,26 @@ export default function EmailSettingsPage({ params }: { params: { tenant: string
       </div>
 
       {method === "imap" && (
-        <div className="mt-5">
-          <label htmlFor="preset" className={labelCls}>
-            Mail host
-          </label>
-          <select
-            id="preset"
-            value={preset}
-            onChange={(e) => {
-              setPreset(e.target.value);
-              setHost("");
-              setShowAdvanced(false);
-            }}
-            className={inputCls}
-          >
-            {IMAP_PRESETS.filter((p) => p.id !== "gmail").map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.label}
-              </option>
-            ))}
-          </select>
+        <div className="em-field">
+          <label htmlFor="preset">Mail host</label>
+          <span className="em-select">
+            <select
+              id="preset"
+              value={preset}
+              onChange={(e) => {
+                setPreset(e.target.value);
+                setHost("");
+                setShowAdvanced(false);
+              }}
+            >
+              {IMAP_PRESETS.filter((p) => p.id !== "gmail").map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.label}
+                </option>
+              ))}
+            </select>
+            <ChevronIcon />
+          </span>
         </div>
       )}
 
@@ -444,106 +438,98 @@ export default function EmailSettingsPage({ params }: { params: { tenant: string
           if (!showAdvanced && !host) setHost(guessedHost);
           setShowAdvanced((v) => !v);
         }}
-        className="mt-5 inline-flex items-center gap-1.5 text-sm font-semibold text-[var(--accent)] hover:text-[var(--accent-hover)]"
+        className="em-link-btn"
+        aria-expanded={showAdvanced}
       >
+        <NavIcon name="sliders" size={14} />
         {showAdvanced ? "Hide" : "Show"} advanced settings
         <ChevronIcon open={showAdvanced} />
       </button>
 
       {manualHost ? (
-        <div className="mt-4 space-y-5 rounded-2xl border-l-[3px] border-[var(--accent-border)] bg-[var(--surface-2)] p-4">
-          <div>
-            <label htmlFor="host" className={labelCls}>
-              IMAP server
-            </label>
-            <input
-              id="host"
-              value={host}
-              onChange={(e) => setHost(e.target.value)}
-              placeholder="mail.yourcompany.com"
-              className={inputCls}
-            />
-            <p className={hintCls}>Detected from your address. Change it only if your host is different.</p>
-          </div>
-
-          <div>
-            <label htmlFor="port" className={labelCls}>
-              Port
-            </label>
-            <select id="port" value={port} onChange={(e) => setPort(Number(e.target.value))} className={inputCls}>
-              <option value={993}>993 — SSL/TLS (recommended)</option>
-              <option value={143}>143 — STARTTLS</option>
-            </select>
-          </div>
-
-          <div>
-            <label htmlFor="user" className={labelCls}>
-              Username
-            </label>
-            <input
-              id="user"
-              value={username}
-              onChange={(e) => setUsername(e.target.value)}
-              placeholder={address || "defaults to the full email address"}
-              className={inputCls}
-            />
-          </div>
-
-          <div>
-            <label htmlFor="folder" className={labelCls}>
-              Folder
-            </label>
-            <input id="folder" value={folder} onChange={(e) => setFolder(e.target.value)} className={inputCls} />
+        <div className="em-adv">
+          <div className="em-grid2">
+            <div className="em-field">
+              <label htmlFor="host">IMAP server</label>
+              <input id="host" value={host} onChange={(e) => setHost(e.target.value)} placeholder="mail.yourcompany.com" className="em-input" />
+              <p className="em-hint">Detected from your address. Change it only if your host is different.</p>
+            </div>
+            <div className="em-field">
+              <label htmlFor="port">Port</label>
+              <span className="em-select">
+                <select id="port" value={port} onChange={(e) => setPort(Number(e.target.value))}>
+                  <option value={993}>993 — SSL/TLS (recommended)</option>
+                  <option value={143}>143 — STARTTLS</option>
+                </select>
+                <ChevronIcon />
+              </span>
+            </div>
+            <div className="em-field">
+              <label htmlFor="user">Username</label>
+              <input
+                id="user"
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                placeholder={address || "defaults to the full email address"}
+                className="em-input"
+              />
+            </div>
+            <div className="em-field">
+              <label htmlFor="folder">Folder</label>
+              <input id="folder" value={folder} onChange={(e) => setFolder(e.target.value)} className="em-input" />
+            </div>
           </div>
         </div>
       ) : (
-        <p className={hintCls}>
+        <p className="em-hint">
           Server, port and folder are detected automatically{effectiveHost ? ` (${effectiveHost}:${port})` : ""}.
         </p>
       )}
 
-      <div className="mt-6 flex flex-wrap gap-3 border-t border-[var(--border)] pt-5">
-        <button onClick={runTest} disabled={testing || !address || !password || !effectiveHost} className={secondaryBtn}>
+      <div className="em-actions em-actions-main">
+        <button type="button" onClick={runTest} disabled={testing || !address || !password || !effectiveHost} className="em-btn em-btn-line">
           {testing && <Spinner />}
           {testing ? "Testing…" : "Test connection"}
         </button>
-        <button onClick={saveImap} disabled={saving || !address || !password || !effectiveHost || !jobChosen} className={primaryBtn}>
+        <button
+          type="button"
+          onClick={saveImap}
+          disabled={saving || !address || !password || !effectiveHost || !jobChosen}
+          className="em-btn em-btn-amber"
+        >
           {saving && <Spinner />}
           {saving ? "Connecting…" : "Connect mailbox"}
         </button>
       </div>
 
       {test && (
-        <div
-          className={[
-            "mt-4 rounded-2xl border p-4",
-            test.ok ? "border-[var(--success-border)] bg-[var(--success-soft)]" : "border-[var(--danger-border)] bg-[var(--danger-soft)]",
-          ].join(" ")}
-        >
+        <div className={`em-test ${test.ok ? "is-ok" : "is-bad"}`} role="status">
           {test.ok ? (
             <>
-              <div className="flex items-center gap-2 font-semibold text-[var(--success)]">
-                <CheckIcon />
+              <b>
+                <NavIcon name="check" size={14} />
                 Signed in successfully.
-              </div>
-              <div className="mt-1.5 text-sm text-[var(--success)]">
+              </b>
+              <span>
                 {test.messages} {test.messages === 1 ? "message" : "messages"} in {folder}.
-              </div>
-              {test.folders && test.folders.length > 0 && (
-                <div className="mt-2 text-xs text-[var(--text-muted)]">Folders: {test.folders.slice(0, 12).join(", ")}</div>
-              )}
+              </span>
+              {test.folders && test.folders.length > 0 && <small>Folders: {test.folders.slice(0, 12).join(", ")}</small>}
             </>
           ) : (
             <>
-              <strong className="text-[var(--danger)]">Could not sign in.</strong>
-              <div className="mt-1.5 text-sm text-[var(--danger)]">{test.error}</div>
-              {test.hint && <div className="mt-2 text-sm text-[var(--text)]">{test.hint}</div>}
+              <b>
+                <NavIcon name="alert" size={14} />
+                Could not sign in.
+              </b>
+              <span>{test.error}</span>
+              {test.hint && <small>{test.hint}</small>}
             </>
           )}
         </div>
       )}
 
-      <p className={`${hintCls} mt-5`}>
+      <p className="em-hint em-foot-hint">
+        <NavIcon name="lock" size={13} />
         The password is encrypted before it is stored and is never shown again. On first connect, mail from the last 7
         days is imported.
       </p>
@@ -551,91 +537,105 @@ export default function EmailSettingsPage({ params }: { params: { tenant: string
   );
 
   return (
-    <div className="w-full">
-      <div className="mb-1 flex items-center gap-3">
-        <div className="grid h-11 w-11 flex-none place-items-center rounded-2xl bg-gradient-to-br from-[var(--accent)] to-[var(--accent-hover)] text-white shadow-lg shadow-[var(--accent)]/25">
-          <MailIcon />
+    <div className="em">
+      <div className="em-head">
+        <span className="em-head-ico" aria-hidden>
+          <NavIcon name="email" size={20} />
+        </span>
+        <div className="em-head-text">
+          <h1>{t("copy.portal.settings.email.title")}</h1>
+          <p>{t("copy.portal.settings.email.intro")}</p>
         </div>
-        <h1 className="!mb-0">{t("copy.portal.settings.email.title")}</h1>
       </div>
-      <p className="muted mb-6">
-        {t("copy.portal.settings.email.intro")}
-      </p>
 
       {error && (
-        <div className="mb-5 rounded-xl border border-[var(--danger-border)] bg-[var(--danger-soft)] px-4 py-3 text-sm text-[var(--danger)]">
+        <div className="em-notice is-error" role="alert">
+          <NavIcon name="alert" size={16} />
           {error}
         </div>
       )}
       {message && (
-        <div className="mb-5 flex items-center gap-2 rounded-xl border border-[var(--success-border)] bg-[var(--success-soft)] px-4 py-3 text-sm text-[var(--success)]">
-          <CheckIcon className="flex-none" />
+        <div className="em-notice is-ok" role="status">
+          <NavIcon name="check" size={16} />
           {message}
         </div>
       )}
 
-      <div className="flex flex-col gap-6">
-        <div className={cardCls}>
-          <h3 className="mb-1 text-base font-semibold text-[var(--text)]">Connect a mailbox</h3>
-          <p className="mb-5 text-sm text-[var(--text-muted)]">You can connect as many mailboxes as you like.</p>
+      <section className="em-card" aria-labelledby="em-connect-h">
+        <header className="em-card-head">
+          <span className="em-card-ico" aria-hidden>
+            <NavIcon name="plus" size={18} />
+          </span>
+          <div>
+            <h2 id="em-connect-h">Connect a mailbox</h2>
+            <p>You can connect as many mailboxes as you like.</p>
+          </div>
+        </header>
 
-          <label className={labelCls}>1. Which job do these applications belong to?</label>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div className="em-step">
+          <div className="em-step-head">
+            <span className="em-step-n" aria-hidden>1</span>
+            <h3 id="em-step1-h">Which job do these applications belong to?</h3>
+          </div>
+          <div
+            className="em-choices"
+            role="radiogroup"
+            aria-labelledby="em-step1-h"
+            onKeyDown={(e) => {
+              if (e.altKey || e.ctrlKey || e.metaKey) return;
+              if (!["ArrowRight", "ArrowLeft", "ArrowUp", "ArrowDown"].includes(e.key)) return;
+              e.preventDefault();
+              const next = !autoRoute;
+              setAutoRoute(next);
+              e.currentTarget.querySelector<HTMLButtonElement>(`[data-auto="${next}"]`)?.focus();
+            }}
+          >
             {[
-              { auto: true, title: "All jobs", desc: "One mailbox for every open role. Each application is matched to a job from its subject line." },
-              { auto: false, title: "One job only", desc: "File everything from this mailbox into a single job." },
+              { auto: true, title: "All jobs", desc: "One mailbox for every open role. Each application is matched to a job from its subject line.", icon: "listChecks" as const },
+              { auto: false, title: "One job only", desc: "File everything from this mailbox into a single job.", icon: "jobs" as const },
             ].map((opt) => {
               const selected = autoRoute === opt.auto;
               return (
-                <button
-                  key={opt.title}
-                  type="button"
-                  role="radio"
-                  aria-checked={selected}
-                  onClick={() => setAutoRoute(opt.auto)}
-                  className={[
-                    "!flex !w-full !min-w-0 !flex-col !items-stretch !justify-start gap-1 rounded-2xl border p-4 text-left transition",
-                    selected ? "border-[var(--accent)] bg-[var(--accent-soft)]" : "border-[var(--border)] bg-[var(--surface)] hover:border-[var(--accent-border)]",
-                  ].join(" ")}
-                >
-                  <div className="mb-1 flex items-center gap-2">
-                    <span
-                      className={[
-                        "grid h-4 w-4 flex-none place-items-center rounded-full border-2",
-                        selected ? "border-[var(--accent)]" : "border-[var(--border-strong)]",
-                      ].join(" ")}
-                    >
-                      {selected && <span className="h-2 w-2 rounded-full bg-[var(--accent)]" />}
-                    </span>
-                    <span className="text-sm font-semibold text-[var(--text)]">{opt.title}</span>
-                  </div>
-                  <p className="min-w-0 whitespace-normal break-words text-xs leading-relaxed text-[var(--text-muted)]">{opt.desc}</p>
+                <button key={opt.title} type="button" role="radio" aria-checked={selected} tabIndex={selected ? 0 : -1} data-auto={String(opt.auto)} onClick={() => setAutoRoute(opt.auto)} className="em-choice">
+                  <span className="em-choice-ico" aria-hidden>
+                    <NavIcon name={opt.icon} size={17} />
+                  </span>
+                  <span className="em-choice-text">
+                    <b>{opt.title}</b>
+                    <span>{opt.desc}</span>
+                  </span>
+                  <span className="em-radio" aria-hidden />
                 </button>
               );
             })}
           </div>
-
-          <div className="mt-4">
-            <label htmlFor="job" className="sr-only">
-              Job
-            </label>
-            <select id="job" value={jobId} onChange={(e) => setJobId(e.target.value)} className={inputCls}>
-              <option value="">{autoRoute ? "Fallback job (for mail that matches no role)…" : "File candidates into…"}</option>
-              {jobs.map((j) => (
-                <option key={j.id} value={j.id}>
-                  {j.title}
-                </option>
-              ))}
-            </select>
+          <div className="em-field em-field-job">
+            <label htmlFor="job" className="sr-only">{autoRoute ? "Fallback job" : "File candidates into"}</label>
+            <span className="em-select">
+              <select id="job" value={jobId} onChange={(e) => setJobId(e.target.value)}>
+                <option value="">{autoRoute ? "Fallback job (for mail that matches no role)…" : "File candidates into…"}</option>
+                {jobs.map((j) => (
+                  <option key={j.id} value={j.id}>
+                    {j.title}
+                  </option>
+                ))}
+              </select>
+              <ChevronIcon />
+            </span>
             {autoRoute && (
-              <p className={hintCls}>
+              <p className="em-hint">
                 Applications that do not clearly name a role land in the fallback job instead of being dropped, so nothing is lost.
               </p>
             )}
           </div>
+        </div>
 
-          <label className={`${labelCls} mt-7`}>2. How should Pratibha get the mail?</label>
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4" role="tablist">
+        <div className="em-step">
+          <div className="em-step-head">
+            <span className="em-step-n" aria-hidden>2</span>
+            <h3>How should Pratibha get the mail?</h3>
+          </div>
+          <div className="em-methods" role="tablist" aria-label="Method" onKeyDown={tabKeys}>
             {methods.map((m) => {
               const selected = method === m.id;
               return (
@@ -643,7 +643,11 @@ export default function EmailSettingsPage({ params }: { params: { tenant: string
                   key={m.id}
                   type="button"
                   role="tab"
+                  id={`em-tab-${m.id}`}
                   aria-selected={selected}
+                  aria-controls="em-method-panel"
+                  tabIndex={selected ? 0 : -1}
+                  className="em-method"
                   onClick={() => {
                     setMethod(m.id);
                     setTest(null);
@@ -651,157 +655,166 @@ export default function EmailSettingsPage({ params }: { params: { tenant: string
                     setHost("");
                     setShowAdvanced(false);
                   }}
-                  className={[
-                    "!flex !w-full !min-w-0 !flex-col !items-start gap-2 rounded-2xl border p-4 text-left transition",
-                    selected ? "border-[var(--accent)] bg-[var(--accent-soft)]" : "border-[var(--border)] bg-[var(--surface)] hover:border-[var(--accent-border)]",
-                  ].join(" ")}
                 >
-                  <ProviderIcon provider={m.id} className={`h-6 w-6 ${selected ? "text-[var(--accent)]" : "text-[var(--text-muted)]"}`} />
-                  <span className="text-sm font-semibold text-[var(--text)]">{m.title}</span>
-                  <span className="whitespace-normal text-xs leading-snug text-[var(--text-muted)]">{m.desc}</span>
+                  <span className="em-method-ico" aria-hidden>
+                    <ProviderIcon provider={m.id} size={22} />
+                  </span>
+                  <span className="em-method-text">
+                    <b>{m.title}</b>
+                    <span>{m.desc}</span>
+                  </span>
+                  <span className="em-method-check" aria-hidden>
+                    <NavIcon name="check" size={12} />
+                  </span>
                 </button>
               );
             })}
           </div>
+        </div>
 
-          <div className="mt-6">
-            {!jobChosen && (
-              <p className={`${noteCls} mb-5`}>
+        <div className="em-details" role="tabpanel" id="em-method-panel" aria-labelledby={`em-tab-${method}`}>
+          {!jobChosen && (
+            <p className="em-note">
+              <NavIcon name="alert" size={15} />
+              <span>
                 {jobs.length === 0 ? (
                   <>
                     You have no jobs yet, and every mailbox needs one to file applications into.{" "}
-                    <a href={`/${tenant}/jobs/new`} className="font-semibold underline">
-                      Create a job
-                    </a>{" "}
-                    first, then come back here.
+                    <Link href={`/${tenant}/jobs/new`}>Create a job</Link> first, then come back here.
                   </>
                 ) : (
                   <>
                     Choose a job in step 1 above (<em>File candidates into…</em>) — the buttons below stay off until you do.
                   </>
                 )}
-              </p>
-            )}
+              </span>
+            </p>
+          )}
 
-            {method === "gmail" && (
-              <>
-                {options?.gmailOAuth ? (
-                  <>
-                    <button type="button" disabled={!jobChosen} onClick={() => startOAuth("gmail")} className={secondaryBtn}>
-                      <GoogleIcon />
+          {method === "gmail" && (
+            <>
+              {options?.gmailOAuth ? (
+                <>
+                  <div className="em-actions">
+                    <button type="button" disabled={!jobChosen} onClick={() => startOAuth("gmail")} className="em-btn em-btn-brand">
+                      <GoogleIcon size={18} />
                       Sign in with Google
                     </button>
-                    <p className={hintCls}>
-                      The safest way: no password is shared, and you can withdraw access any time from your Google account.
-                    </p>
-                    <div className="my-6 flex items-center gap-3 text-xs font-semibold uppercase tracking-wide text-[var(--text-subtle)]">
-                      <span className="h-px flex-1 bg-[var(--border)]" /> or use an App Password <span className="h-px flex-1 bg-[var(--border)]" />
-                    </div>
-                  </>
-                ) : (
-                  <p className={`${noteCls} mb-5`}>
-                    Google sign-in is not switched on for this workspace yet. Use a Gmail App Password below, or forwarding.
-                  </p>
-                )}
-                {imapForm}
-              </>
-            )}
-
-            {method === "outlook" &&
-              (options?.outlookOAuth ? (
-                <>
-                  <button type="button" disabled={!jobChosen} onClick={() => startOAuth("outlook")} className={secondaryBtn}>
-                    <MicrosoftIcon />
-                    Sign in with Microsoft
-                  </button>
-                  <p className={hintCls}>
-                    Works with Outlook.com, Hotmail, Live and Microsoft 365 work accounts. For Microsoft 365, IMAP must be
-                    allowed for the mailbox (it is by default).
-                  </p>
+                  </div>
+                  <p className="em-hint">The safest way: no password is shared, and you can withdraw access any time from your Google account.</p>
+                  <div className="em-divider">or use an App Password</div>
                 </>
               ) : (
-                <p className={noteCls}>
-                  Microsoft sign-in is not switched on for this workspace yet, and Outlook no longer accepts mailbox
-                  passwords. Use <strong>Forwarding</strong> for now — it works with every Outlook account.
+                <p className="em-note is-info">
+                  <NavIcon name="alert" size={15} />
+                  <span>Google sign-in is not switched on for this workspace yet. Use a Gmail App Password below, or forwarding.</span>
                 </p>
-              ))}
+              )}
+              {imapForm}
+            </>
+          )}
 
-            {method === "imap" && imapForm}
-
-            {method === "forward_alias" && (
+          {method === "outlook" &&
+            (options?.outlookOAuth ? (
               <>
-                <p className="mb-4 text-sm text-[var(--text-muted)]">
-                  Pratibha gives you a private address. Set your mailbox to forward to it — Gmail, Outlook, cPanel and
-                  most webmail can — and every application is fetched straight from there. No password is shared.
+                <div className="em-actions">
+                  <button type="button" disabled={!jobChosen} onClick={() => startOAuth("outlook")} className="em-btn em-btn-brand">
+                    <MicrosoftIcon size={18} />
+                    Sign in with Microsoft
+                  </button>
+                </div>
+                <p className="em-hint">
+                  Works with Outlook.com, Hotmail, Live and Microsoft 365 work accounts. For Microsoft 365, IMAP must be allowed for
+                  the mailbox (it is by default).
                 </p>
-                <label htmlFor="forward-from" className={labelCls}>
-                  Which mailbox will forward?
-                </label>
-                <div className="flex flex-col gap-3 sm:flex-row">
+              </>
+            ) : (
+              <p className="em-note is-info">
+                <NavIcon name="alert" size={15} />
+                <span>
+                  Microsoft sign-in is not switched on for this workspace yet, and Outlook no longer accepts mailbox passwords. Use{" "}
+                  <strong>Forwarding</strong> for now — it works with every Outlook account.
+                </span>
+              </p>
+            ))}
+
+          {method === "imap" && imapForm}
+
+          {method === "forward_alias" && (
+            <>
+              <p className="em-lead">
+                Pratibha gives you a private address. Set your mailbox to forward to it — Gmail, Outlook, cPanel and most webmail
+                can — and every application is fetched straight from there. No password is shared.
+              </p>
+              <div className="em-field">
+                <label htmlFor="forward-from">Which mailbox will forward?</label>
+                <div className="em-inline">
                   <input
                     id="forward-from"
                     type="email"
                     value={forwardFrom}
                     onChange={(e) => setForwardFrom(e.target.value)}
                     placeholder="careers@yourcompany.com"
-                    className={inputCls}
+                    className="em-input"
                   />
-                  <button onClick={createForward} disabled={saving || !forwardFrom || !jobChosen} className={`${primaryBtn} flex-none`}>
+                  <button type="button" onClick={createForward} disabled={saving || !forwardFrom || !jobChosen} className="em-btn em-btn-amber">
                     {saving && <Spinner />}
                     Create forwarding address
                   </button>
                 </div>
-                {!jobChosen && forwardFrom && (
-                  <p className="mt-1.5 text-xs font-semibold text-[var(--warning)]">
-                    Pick a job in step 1 to turn this button on.
-                  </p>
-                )}
-                <p className={hintCls}>
-                  You will get an address like <code>{tenant}.xxxxxxxxxx@{options?.inboundDomain ?? "in.pratibha.tech"}</code>{" "}
-                  and step-by-step instructions for your mail provider.
+                {!jobChosen && forwardFrom && <p className="em-hint is-warn">Pick a job in step 1 to turn this button on.</p>}
+                <p className="em-hint">
+                  You will get an address like <code>{tenant}.xxxxxxxxxx@{options?.inboundDomain ?? "in.pratibha.tech"}</code> and
+                  step-by-step instructions for your mail provider.
                 </p>
-              </>
-            )}
-          </div>
-        </div>
-
-        <div>
-          <div className="mb-4 flex items-center justify-between">
-            <h3 className="text-base font-semibold text-[var(--text)]">Connected mailboxes</h3>
-            {connections.length > 0 && (
-              <span className="rounded-full border border-[var(--border)] bg-[var(--surface-2)] px-2.5 py-1 text-xs font-semibold text-[var(--text-muted)]">
-                {connections.length}
-              </span>
-            )}
-          </div>
-          {connections.length === 0 ? (
-            <div className="flex flex-col items-center rounded-3xl border border-dashed border-[var(--border-strong)] bg-[var(--surface-2)] py-12 text-center">
-              <div className="mb-3 grid h-12 w-12 place-items-center rounded-2xl bg-gradient-to-br from-[var(--accent)] to-[var(--accent-hover)] text-white">
-                <MailIcon className="h-5 w-5" />
               </div>
-              <p className="text-sm text-[var(--text-muted)]">Nothing connected yet.</p>
-            </div>
-          ) : (
-            <div className="flex flex-col gap-4">
-              {connections.map((conn) => (
-                <ConnectionRow
-                  key={conn.id}
-                  conn={conn}
-                  jobs={jobs}
-                  onPatch={patch}
-                  onRemove={remove}
-                  onReconnect={(c) =>
-                    startOAuth(c.provider as "gmail" | "outlook", c.address, {
-                      jobId: c.defaultJobId ?? "",
-                      autoRoute: Boolean(c.autoRoute),
-                    })
-                  }
-                />
-              ))}
-            </div>
+            </>
           )}
         </div>
-      </div>
+      </section>
+
+      <section className="em-boxes" aria-labelledby="em-boxes-h">
+        <div className="em-boxes-head">
+          <h2 id="em-boxes-h">Connected mailboxes</h2>
+          {connections.length > 0 && (
+            <span className="em-boxes-meta">
+              <span className="em-count">{connections.length}</span>
+              {attention > 0 && (
+                <span className="em-count is-bad">
+                  <i aria-hidden />
+                  {attention} {attention === 1 ? "needs" : "need"} attention
+                </span>
+              )}
+            </span>
+          )}
+        </div>
+        {connections.length === 0 ? (
+          <div className="em-empty">
+            <span className="em-empty-ico" aria-hidden>
+              <NavIcon name="email" size={20} />
+            </span>
+            <p>Nothing connected yet.</p>
+          </div>
+        ) : (
+          <ul className="em-list" role="list">
+            {connections.map((conn) => (
+              <ConnectionRow
+                key={conn.id}
+                conn={conn}
+                jobs={jobs}
+                onPatch={patch}
+                onRemove={remove}
+                onReconnect={(c) =>
+                  startOAuth(c.provider as "gmail" | "outlook", c.address, {
+                    jobId: c.defaultJobId ?? "",
+                    autoRoute: Boolean(c.autoRoute),
+                  })
+                }
+              />
+            ))}
+          </ul>
+        )}
+      </section>
     </div>
   );
 }
@@ -834,59 +847,66 @@ function ForwardingSetup({ conn }: { conn: EmailConnection }) {
   };
 
   return (
-    <div className="mt-4 rounded-2xl border border-[var(--border)] bg-[var(--surface-2)] p-4">
-      <label className={labelCls}>Forward {conn.address} to</label>
-      <div className="flex items-center gap-2">
-        <code className="block min-w-0 flex-1 break-all rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2.5 text-sm text-[var(--text)]">
-          {alias}
-        </code>
-        <CopyButton value={alias} />
+    <div className="em-fwd">
+      <div className="em-field">
+        <label>Forward {conn.address} to</label>
+        <div className="em-fwd-alias">
+          <code className={alias ? undefined : "is-empty"}>{alias || "Not generated yet"}</code>
+          <CopyButton value={alias} />
+        </div>
+        <p className="em-hint">Keep this address private: anything sent to it is filed as an application.</p>
       </div>
-      <p className={hintCls}>Keep this address private: anything sent to it is filed as an application.</p>
 
       {(conn.forwardVerifyCode || conn.forwardVerifyUrl) && (
-        <div className="mt-4 rounded-2xl border border-[var(--success-border)] bg-[var(--success-soft)] p-4 text-sm text-[var(--success)]">
-          <strong>Gmail sent a confirmation{conn.forwardVerifyAt ? <> (<Time value={conn.forwardVerifyAt} format="ago" />)</> : null}.</strong>
+        <div className="em-test is-ok">
+          <b>
+            <NavIcon name="check" size={14} />
+            Gmail sent a confirmation{conn.forwardVerifyAt ? <> (<Time value={conn.forwardVerifyAt} format="ago" />)</> : null}.
+          </b>
           {conn.forwardVerifyCode && (
-            <div className="mt-2 flex items-center gap-2">
-              Code: <code className="rounded-lg bg-[var(--surface)] px-2 py-1 text-base font-bold tracking-wider text-[var(--text)]">{conn.forwardVerifyCode}</code>
+            <span className="em-fwd-code">
+              Code: <code>{conn.forwardVerifyCode}</code>
               <CopyButton value={conn.forwardVerifyCode} />
-            </div>
+            </span>
           )}
           {conn.forwardVerifyUrl && (
-            <div className="mt-2">
+            <span>
               Or{" "}
-              <a href={conn.forwardVerifyUrl} target="_blank" rel="noreferrer" className="font-semibold underline">
+              <a href={conn.forwardVerifyUrl} target="_blank" rel="noreferrer">
                 confirm forwarding in Gmail
               </a>{" "}
               while signed in to {conn.address}.
-            </div>
+            </span>
           )}
         </div>
       )}
 
-      <div className="mt-5 flex flex-wrap gap-2" role="tablist">
+      <div className="em-tabs" role="tablist" aria-label="Your mail provider" onKeyDown={tabKeys}>
         {(["gmail", "outlook", "cpanel"] as const).map((g) => (
           <button
             key={g}
             type="button"
             role="tab"
+            id={`em-guide-${conn.id}-${g}`}
             aria-selected={guide === g}
+            aria-controls={`em-guide-panel-${conn.id}`}
+            tabIndex={guide === g ? 0 : -1}
             onClick={() => setGuide(g)}
-            className={[
-              "rounded-full border px-3 py-1 text-xs font-semibold transition",
-              guide === g ? "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]" : "border-[var(--border)] text-[var(--text-muted)] hover:border-[var(--accent-border)]",
-            ].join(" ")}
           >
             {g === "gmail" ? "Gmail" : g === "outlook" ? "Outlook / Microsoft 365" : "cPanel / webmail"}
           </button>
         ))}
       </div>
-      <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm text-[var(--text)]">
-        {steps[guide].map((step, i) => (
-          <li key={i}>{step}</li>
-        ))}
-      </ol>
+      <div role="tabpanel" id={`em-guide-panel-${conn.id}`} aria-labelledby={`em-guide-${conn.id}-${guide}`}>
+        <ol className="em-steps" role="list">
+          {steps[guide].map((step, i) => (
+            <li key={i}>
+              <span className="em-steps-n" aria-hidden>{i + 1}</span>
+              <span>{step}</span>
+            </li>
+          ))}
+        </ol>
+      </div>
     </div>
   );
 }
@@ -910,22 +930,8 @@ function ConnectionRow({
   // A new forwarding address opens with its setup steps showing.
   const [open, setOpen] = useState(isForward && !conn.lastPollAt);
 
-  const paused = conn.paused ?? conn.status === "revoked";
-  const waiting = isForward && !conn.lastPollAt && !paused && conn.status !== "error";
-  const badge = paused
-    ? { text: "Paused", cls: "border-[var(--border)] bg-[var(--surface-2)] text-[var(--text-muted)]" }
-    : conn.status === "error"
-      ? { text: "Error", cls: "border-[var(--danger-border)] bg-[var(--danger-soft)] text-[var(--danger)]" }
-      : waiting
-        ? { text: "Waiting for mail", cls: "border-[var(--warning-border)] bg-[var(--warning-soft)] text-[var(--warning)]" }
-        : { text: "Active", cls: "border-[var(--success-border)] bg-[var(--success-soft)] text-[var(--success)]" };
-  const dotCls = paused
-    ? "bg-[var(--text-subtle)]"
-    : conn.status === "error"
-      ? "bg-[var(--danger)]"
-      : waiting
-        ? "bg-[var(--warning)]"
-        : "bg-[var(--success)]";
+  const status = statusOf(conn);
+  const { paused } = status;
 
   const how =
     conn.provider === "gmail"
@@ -937,92 +943,98 @@ function ConnectionRow({
           : `${conn.imapHost}:${conn.imapPort} · ${conn.folder}`;
 
   return (
-    <div className={cardCls}>
-      <div className="flex items-center justify-between gap-3">
-        <div className="flex min-w-0 items-center gap-3">
-          <div className="grid h-10 w-10 flex-none place-items-center rounded-xl border border-[var(--border)] bg-[var(--surface-2)] text-[var(--accent)]">
-            <ProviderIcon provider={conn.provider} />
+    <li className={`em-box em-box-${status.tone}`} data-open={open ? "true" : undefined}>
+      <div className="em-box-main">
+        <span className={`em-mark ${conn.provider}`} aria-hidden>
+          <ProviderIcon provider={conn.provider} size={22} />
+        </span>
+        <div className="em-box-text">
+          <div className="em-box-title">
+            <b>{conn.address}</b>
+            <span className="em-prov">{PROVIDER_LABEL[conn.provider] ?? conn.provider}</span>
+            <span className={`em-pill ${status.tone}`}>
+              <i aria-hidden />
+              {status.text}
+            </span>
           </div>
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <strong className="truncate text-sm text-[var(--text)]">{conn.address}</strong>
-              <span className="rounded-full border border-[var(--border)] px-2 py-0.5 text-[11px] font-semibold text-[var(--text-muted)]">
-                {PROVIDER_LABEL[conn.provider] ?? conn.provider}
-              </span>
-              <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-semibold ${badge.cls}`}>
-                <span className={`h-1.5 w-1.5 rounded-full ${dotCls}`} />
-                {badge.text}
-              </span>
-            </div>
-            <div className="mt-0.5 truncate text-xs text-[var(--text-muted)]">
-              {how} · {conn.autoRoute ? "all jobs" : "one job"}
-              {conn.lastPollAt && (
-                <>
-                  {" "}
-                  · {isForward ? "last mail" : "last checked"} <Time value={conn.lastPollAt} />
-                </>
-              )}
-            </div>
-            {conn.errorDetail && <div className="mt-0.5 text-xs text-[var(--danger)]">{conn.errorDetail}</div>}
-          </div>
+          <span className="em-meta">
+            {how} · {conn.autoRoute ? "all jobs" : "one job"}
+            {conn.lastPollAt && (
+              <>
+                {" "}
+                · {isForward ? "last mail" : "last checked"} <Time value={conn.lastPollAt} />
+              </>
+            )}
+          </span>
+          {conn.errorDetail && (
+            <span className="em-err">
+              <NavIcon name="alert" size={13} />
+              {conn.errorDetail}
+            </span>
+          )}
         </div>
-        <button type="button" onClick={() => setOpen((v) => !v)} className={`${secondaryBtn} flex-none py-2`}>
-          {open ? "Close" : "Manage"}
-          <ChevronIcon open={open} className="h-3.5 w-3.5" />
-        </button>
+        <div className="em-box-side">
+          {isOAuth && conn.status === "error" && !open && (
+            <button type="button" className="em-btn em-btn-amber em-btn-sm" onClick={() => onReconnect(conn)}>
+              Sign in again
+            </button>
+          )}
+          <button type="button" className="em-btn em-btn-line em-btn-sm" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
+            {open ? "Close" : "Manage"}
+            <ChevronIcon open={open} />
+          </button>
+        </div>
       </div>
 
-      {isForward && open && <ForwardingSetup conn={conn} />}
-
       {open && (
-        <div className="mt-5 border-t border-[var(--border)] pt-5">
-          <div className="grid grid-cols-1 gap-x-5 gap-y-5 sm:grid-cols-2">
-            <div>
-              <label htmlFor={`route-${conn.id}`} className={labelCls}>
-                Routing
-              </label>
-              <select
-                id={`route-${conn.id}`}
-                defaultValue={conn.autoRoute ? "auto" : "fixed"}
-                onChange={(e) =>
-                  onPatch(
-                    conn.id,
-                    { autoRoute: e.target.value === "auto" },
-                    e.target.value === "auto" ? "Now matching applications to all open jobs." : "Now filing everything into one job."
-                  )
-                }
-                className={inputCls}
-              >
-                <option value="auto">All jobs — match each application to a role</option>
-                <option value="fixed">One job only</option>
-              </select>
+        <div className="em-box-panel">
+          {isForward && <ForwardingSetup conn={conn} />}
+
+          <div className="em-grid2">
+            <div className="em-field">
+              <label htmlFor={`route-${conn.id}`}>Routing</label>
+              <span className="em-select">
+                <select
+                  id={`route-${conn.id}`}
+                  defaultValue={conn.autoRoute ? "auto" : "fixed"}
+                  onChange={(e) =>
+                    onPatch(
+                      conn.id,
+                      { autoRoute: e.target.value === "auto" },
+                      e.target.value === "auto" ? "Now matching applications to all open jobs." : "Now filing everything into one job."
+                    )
+                  }
+                >
+                  <option value="auto">All jobs — match each application to a role</option>
+                  <option value="fixed">One job only</option>
+                </select>
+                <ChevronIcon />
+              </span>
             </div>
 
-            <div>
-              <label htmlFor={`job-${conn.id}`} className={labelCls}>
-                {conn.autoRoute ? "Fallback job" : "File candidates into"}
-              </label>
-              <select
-                id={`job-${conn.id}`}
-                defaultValue={conn.defaultJobId ?? ""}
-                onChange={(e) => onPatch(conn.id, { defaultJobId: e.target.value }, "Destination job updated.")}
-                className={inputCls}
-              >
-                <option value="">Select a job…</option>
-                {jobs.map((j) => (
-                  <option key={j.id} value={j.id}>
-                    {j.title}
-                  </option>
-                ))}
-              </select>
+            <div className="em-field">
+              <label htmlFor={`job-${conn.id}`}>{conn.autoRoute ? "Fallback job" : "File candidates into"}</label>
+              <span className="em-select">
+                <select
+                  id={`job-${conn.id}`}
+                  defaultValue={conn.defaultJobId ?? ""}
+                  onChange={(e) => onPatch(conn.id, { defaultJobId: e.target.value }, "Destination job updated.")}
+                >
+                  <option value="">Select a job…</option>
+                  {jobs.map((j) => (
+                    <option key={j.id} value={j.id}>
+                      {j.title}
+                    </option>
+                  ))}
+                </select>
+                <ChevronIcon />
+              </span>
             </div>
           </div>
 
           {conn.provider === "imap" && (
-            <div className="mt-5">
-              <label htmlFor={`pw-${conn.id}`} className={labelCls}>
-                Change password
-              </label>
+            <div className="em-field em-field-half">
+              <label htmlFor={`pw-${conn.id}`}>Change password</label>
               <input
                 id={`pw-${conn.id}`}
                 type="password"
@@ -1030,32 +1042,34 @@ function ConnectionRow({
                 onChange={(e) => setNewPassword(e.target.value)}
                 autoComplete="new-password"
                 placeholder="enter a new mailbox password"
-                className={inputCls}
+                className="em-input"
               />
             </div>
           )}
 
-          <div className="mt-5 flex flex-wrap gap-3">
+          <div className="em-actions">
             {conn.provider === "imap" && (
               <button
+                type="button"
                 onClick={async () => {
                   await onPatch(conn.id, { imapPassword: newPassword }, "Password updated and verified.");
                   setNewPassword("");
                 }}
                 disabled={!newPassword}
-                className={primaryBtn}
+                className="em-btn em-btn-amber"
               >
                 Save password
               </button>
             )}
 
             {isOAuth && (
-              <button onClick={() => onReconnect(conn)} className={primaryBtn}>
+              <button type="button" onClick={() => onReconnect(conn)} className="em-btn em-btn-amber">
                 Sign in again
               </button>
             )}
 
             <button
+              type="button"
               onClick={() =>
                 onPatch(
                   conn.id,
@@ -1063,17 +1077,17 @@ function ConnectionRow({
                   paused ? "Mailbox resumed." : "Mailbox paused — no new mail will be read."
                 )
               }
-              className={secondaryBtn}
+              className="em-btn em-btn-line"
             >
               {paused ? "Resume" : "Pause"}
             </button>
 
-            <button onClick={() => onRemove(conn)} className={dangerBtn}>
+            <button type="button" onClick={() => onRemove(conn)} className="em-btn em-btn-danger">
               Disconnect
             </button>
           </div>
         </div>
       )}
-    </div>
+    </li>
   );
 }

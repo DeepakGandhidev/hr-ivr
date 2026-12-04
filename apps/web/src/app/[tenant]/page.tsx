@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useCopy, type CopyFn } from "@/lib/copy-client";
+import { NavIcon, type NavIconName } from "@/components/NavIcons";
 
 /**
  * The overview, rebuilt to the client's reference design.
@@ -124,7 +125,28 @@ function elapsed(fromIso: string, now: number) {
   return `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")}`;
 }
 
+/** "DM" for Divya Menon, "D" for a single name, "?" when there is none. */
+function initials(name: string | null | undefined) {
+  const parts = (name ?? "").trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return "?";
+  const first = parts[0][0] ?? "";
+  const last = parts.length > 1 ? parts[parts.length - 1][0] ?? "" : "";
+  return (first + last).toUpperCase();
+}
+
 const LANGUAGES: Record<string, string> = { en: "English", hi: "Hindi", hinglish: "Hinglish" };
+
+type NeedTone = "hot" | "ok" | "calm";
+
+interface NeedCard {
+  key: string;
+  icon: NavIconName;
+  tone: NeedTone;
+  k: string | number;
+  title: string;
+  detail: string;
+  action: { href: string; label: string; primary?: boolean } | null;
+}
 
 export default function OverviewPage({ params }: { params: { tenant: string } }) {
   const { tenant } = params;
@@ -186,41 +208,137 @@ export default function OverviewPage({ params }: { params: { tenant: string } })
     { k: funnel.recommended, t: t("copy.portal.overview.stage_recommended") },
   ];
 
+  const dateLabel = new Date().toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" });
+  const summary = t("copy.portal.overview.summary", {
+    applications: `${stats.candidates} ${stats.candidates === 1 ? "application" : "applications"}`,
+    interviews: `${stats.interviewsCompleted} ${stats.interviewsCompleted === 1 ? "interview" : "interviews"}`,
+  });
+
+  // The four decisions, in the order the reference design puts them. Each card
+  // keeps the exact copy, count and link of the previous version; only the
+  // presentation changed.
+  const needs: NeedCard[] = [
+    {
+      key: "approvals",
+      icon: "listChecks",
+      tone: stats.awaitingApproval > 0 ? "hot" : "calm",
+      k: stats.awaitingApproval,
+      title: t("copy.portal.overview.approvals_title"),
+      detail: stats.awaitingApproval > 0 ? t("copy.portal.overview.approvals_pending") : t("copy.portal.overview.approvals_none"),
+      action:
+        stats.awaitingApproval > 0
+          ? { href: `/${tenant}/pipeline`, label: t("copy.portal.overview.approvals_button"), primary: true }
+          : null,
+    },
+    {
+      key: "reports",
+      icon: "templates",
+      tone: "calm",
+      k: pendingReports,
+      // Deliberately "recent", not "unread": nothing records who has read
+      // what, and a count that claims otherwise would be a lie.
+      title: t("copy.portal.overview.reports_title"),
+      detail:
+        data.recentReports.length > 0
+          ? data.recentReports
+              .slice(0, 2)
+              .map((r) => `${r.interviewCall.candidate.name ?? "Candidate"} scored ${r.overallScore}`)
+              .join(", ")
+          : t("copy.portal.overview.reports_none"),
+      action: pendingReports > 0 ? { href: `/${tenant}/pipeline`, label: t("copy.portal.overview.reports_button") } : null,
+    },
+    {
+      key: "phone",
+      icon: "smartphone",
+      tone: data.blockedCandidates.length > 0 ? "hot" : "calm",
+      k: data.blockedCandidates.length,
+      title:
+        data.blockedCandidates.length === 1
+          ? t("copy.portal.overview.no_phone_title_one")
+          : t("copy.portal.overview.no_phone_title_many"),
+      detail:
+        data.blockedCandidates.length > 0
+          ? t("copy.portal.overview.no_phone_detail", {
+              name: data.blockedCandidates[0].name ?? "A candidate",
+              job: data.blockedCandidates[0].job.title,
+            })
+          : t("copy.portal.overview.no_phone_none"),
+      action:
+        data.blockedCandidates.length > 0
+          ? {
+              href: `/${tenant}/jobs/${data.blockedCandidates[0].jobId}/candidates`,
+              label: t("copy.portal.overview.no_phone_button"),
+            }
+          : null,
+    },
+    {
+      key: "mailbox",
+      icon: "email",
+      tone: brokenMailboxes.length ? "hot" : "ok",
+      k: brokenMailboxes.length ? brokenMailboxes.length : t("copy.portal.overview.mailbox_all_clear"),
+      title: t("copy.portal.overview.mailbox_title"),
+      detail:
+        data.mailboxes.length === 0
+          ? t("copy.portal.overview.mailbox_none")
+          : brokenMailboxes.length
+            ? `${brokenMailboxes[0].address}: ${brokenMailboxes[0].errorDetail ?? "not connected"}`
+            : `${healthyMailboxes[0]?.address} checked ${
+                healthyMailboxes[0]?.lastPollAt
+                  ? new Date(healthyMailboxes[0].lastPollAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+                  : "—"
+              }. ${openJobs.length} ${openJobs.length === 1 ? "role" : "roles"} open.`,
+      action:
+        brokenMailboxes.length > 0 || data.mailboxes.length === 0
+          ? { href: `/${tenant}/settings/email`, label: t("copy.portal.overview.mailbox_button") }
+          : null,
+    },
+  ];
+
   return (
-    <div className="dash">
-      <div className="dash-top">
-        <div>
-          <h1>{greeting(t)}</h1>
-          <p className="sub">
-            {new Date().toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" })}
-            {" · "}
-            {t("copy.portal.overview.summary", {
-              applications: `${stats.candidates} ${stats.candidates === 1 ? "application" : "applications"}`,
-              interviews: `${stats.interviewsCompleted} ${stats.interviewsCompleted === 1 ? "interview" : "interviews"}`,
-            })}
-          </p>
+    <div className="ov">
+      <header className="ov-hero">
+        <div className="ov-hero-main">
+          <span className="ov-eyebrow">{dateLabel}</span>
+          <h1 className="ov-hello">{greeting(t)}</h1>
+          <p className="ov-hero-sub">{summary}</p>
+          <div className="ov-hero-actions">
+            <Link href={`/${tenant}/jobs/new`} className="ov-btn ov-btn-amber ov-btn-lg">
+              {t("copy.portal.overview.new_role")}
+            </Link>
+          </div>
         </div>
-        <div className="row">
-          <Link href={`/${tenant}/jobs/new`} className="btn btn-saffron">{t("copy.portal.overview.new_role")}</Link>
-        </div>
-      </div>
+        <dl className="ov-hero-stats">
+          <div>
+            <dt>Applications</dt>
+            <dd>{stats.candidates}</dd>
+          </div>
+          <div>
+            <dt>Interviews</dt>
+            <dd>{stats.interviewsCompleted}</dd>
+          </div>
+          <div>
+            <dt>Open roles</dt>
+            <dd>{stats.openJobs}</dd>
+          </div>
+        </dl>
+      </header>
 
       {data.liveCall && (
-        <div className="live">
-          <span className="pulse" />
-          <div>
+        <div className="ov-live">
+          <span className="ov-pulse" />
+          <div className="ov-live-text">
             <b>{t("copy.portal.overview.live_call", { name: data.liveCall.candidate.name ?? "a candidate" })}</b>{" "}
-            <span className="live-sub">
+            <span>
               · {data.liveCall.candidate.job.title} · {elapsed(data.liveCall.startedAt, now)} elapsed
               {data.liveCall.language ? ` · ${LANGUAGES[data.liveCall.language] ?? data.liveCall.language}` : ""}
             </span>
           </div>
-          <div className="right">
+          <div className="ov-live-stats">
             <div>Interviews <b>{stats.interviewsCompleted}</b></div>
             <div>Reports pending <b>{pendingReports}</b></div>
             <div>
               Mailbox{" "}
-              <b style={{ color: brokenMailboxes.length ? "#FDA4AF" : "#86EFAC" }}>
+              <b className={brokenMailboxes.length ? "bad" : "good"}>
                 {data.mailboxes.length === 0 ? "none" : brokenMailboxes.length ? "needs attention" : "healthy"}
               </b>
             </div>
@@ -228,205 +346,157 @@ export default function OverviewPage({ params }: { params: { tenant: string } })
         </div>
       )}
 
-      <div className="sec-h">
-        <h2>{t("copy.portal.overview.needs_heading")}</h2>
-        <span style={{ fontSize: 13, color: "var(--brand-muted)" }}>
-          {t("copy.portal.overview.needs_sub")}
-        </span>
-      </div>
-      <div className="needs">
-        <div className={`need${stats.awaitingApproval > 0 ? " hot" : ""}`}>
-          <span className="k">{stats.awaitingApproval}</span>
-          <span className="t">{t("copy.portal.overview.approvals_title")}</span>
-          <span className="d">
-            {stats.awaitingApproval > 0
-              ? t("copy.portal.overview.approvals_pending")
-              : t("copy.portal.overview.approvals_none")}
-          </span>
-          {stats.awaitingApproval > 0 && (
-            <Link href={`/${tenant}/pipeline`} className="btn btn-saffron btn-sm">{t("copy.portal.overview.approvals_button")}</Link>
-          )}
+      <section className="ov-block" aria-labelledby="ov-needs-h">
+        <div className="ov-sec">
+          <h2 id="ov-needs-h">{t("copy.portal.overview.needs_heading")}</h2>
+          <span className="ov-sec-note">{t("copy.portal.overview.needs_sub")}</span>
         </div>
-
-        <div className="need">
-          <span className="k">{pendingReports}</span>
-          {/* Deliberately "recent", not "unread": nothing records who has read
-              what, and a count that claims otherwise would be a lie. */}
-          <span className="t">{t("copy.portal.overview.reports_title")}</span>
-          <span className="d">
-            {data.recentReports.length > 0
-              ? data.recentReports
-                  .slice(0, 2)
-                  .map((r) => `${r.interviewCall.candidate.name ?? "Candidate"} scored ${r.overallScore}`)
-                  .join(", ")
-              : t("copy.portal.overview.reports_none")}
-          </span>
-          {pendingReports > 0 && (
-            <Link href={`/${tenant}/pipeline`} className="btn btn-ghost btn-sm">{t("copy.portal.overview.reports_button")}</Link>
-          )}
+        <div className="ov-needs">
+          {needs.map((n) => (
+            <article key={n.key} className={`ov-need ov-need-${n.tone}`}>
+              <div className="ov-need-top">
+                <span className="ov-need-ico" aria-hidden>
+                  <NavIcon name={n.icon} size={18} />
+                </span>
+                <span className={`ov-need-k${typeof n.k === "string" ? " is-text" : ""}`}>{n.k}</span>
+              </div>
+              <h3 className="ov-need-t">{n.title}</h3>
+              <p className="ov-need-d">{n.detail}</p>
+              {n.action && (
+                <Link href={n.action.href} className={`ov-btn ov-btn-sm ${n.action.primary ? "ov-btn-amber" : "ov-btn-line"}`}>
+                  {n.action.label}
+                </Link>
+              )}
+            </article>
+          ))}
         </div>
+      </section>
 
-        <div className={`need${data.blockedCandidates.length > 0 ? " hot" : ""}`}>
-          <span className="k">{data.blockedCandidates.length}</span>
-          <span className="t">
-            {data.blockedCandidates.length === 1 ? t("copy.portal.overview.no_phone_title_one") : t("copy.portal.overview.no_phone_title_many")}
-          </span>
-          <span className="d">
-            {data.blockedCandidates.length > 0
-              ? t("copy.portal.overview.no_phone_detail", {
-                  name: data.blockedCandidates[0].name ?? "A candidate",
-                  job: data.blockedCandidates[0].job.title,
-                })
-              : t("copy.portal.overview.no_phone_none")}
-          </span>
-          {data.blockedCandidates.length > 0 && (
-            <Link
-              href={`/${tenant}/jobs/${data.blockedCandidates[0].jobId}/candidates`}
-              className="btn btn-ghost btn-sm"
-            >
-              {t("copy.portal.overview.no_phone_button")}
-            </Link>
-          )}
-        </div>
-
-        <div className={`need${brokenMailboxes.length ? " hot" : " ok"}`}>
-          <span className="k">{brokenMailboxes.length ? brokenMailboxes.length : t("copy.portal.overview.mailbox_all_clear")}</span>
-          <span className="t">{t("copy.portal.overview.mailbox_title")}</span>
-          <span className="d">
-            {data.mailboxes.length === 0
-              ? t("copy.portal.overview.mailbox_none")
-              : brokenMailboxes.length
-                ? `${brokenMailboxes[0].address}: ${brokenMailboxes[0].errorDetail ?? "not connected"}`
-                : `${healthyMailboxes[0]?.address} checked ${
-                    healthyMailboxes[0]?.lastPollAt
-                      ? new Date(healthyMailboxes[0].lastPollAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
-                      : "—"
-                  }. ${openJobs.length} ${openJobs.length === 1 ? "role" : "roles"} open.`}
-          </span>
-          {(brokenMailboxes.length > 0 || data.mailboxes.length === 0) && (
-            <Link href={`/${tenant}/settings/email`} className="btn btn-ghost btn-sm">{t("copy.portal.overview.mailbox_button")}</Link>
-          )}
-        </div>
-      </div>
-
-      <div className="funnel">
-        <div className="sec-h" style={{ margin: 0 }}>
-          <h2>{t("copy.portal.overview.funnel_heading")}</h2>
-          <span style={{ fontSize: 13, color: "var(--brand-muted)" }}>
+      <section className="ov-card ov-funnel" aria-labelledby="ov-funnel-h">
+        <div className="ov-card-head">
+          <h2 id="ov-funnel-h">{t("copy.portal.overview.funnel_heading")}</h2>
+          <span className="ov-card-note">
             Across {openJobs.length} open {openJobs.length === 1 ? "role" : "roles"}
           </span>
         </div>
-        <div className="funnel-row">
+        <ol className="ov-stages">
           {stages.map((s) => (
-            <div key={s.t} className={`stage${s.gate ? " gate" : ""}`}>
-              <div className="k">{s.k}</div>
-              <div className="t">{s.t}</div>
-              <div className="bar"><i style={{ width: pct(s.k) }} /></div>
-            </div>
+            <li key={s.t} className={`ov-stage${s.gate ? " gate" : ""}`}>
+              <span className="ov-stage-k">{s.k}</span>
+              <span className="ov-stage-t">{s.t}</span>
+              <span className="ov-stage-bar">
+                <i style={{ width: pct(s.k) }} />
+              </span>
+            </li>
           ))}
-        </div>
-      </div>
+        </ol>
+      </section>
 
-      <div className="dash-grid">
-        <div className="card">
-          <div className="sec-h">
-            <h2 style={{ margin: 0 }}>{t("copy.portal.overview.open_roles_heading")}</h2>
-            <Link href={`/${tenant}/jobs`}>View all</Link>
+      <div className="ov-grid">
+        <section className="ov-card" aria-labelledby="ov-roles-h">
+          <div className="ov-card-head">
+            <h2 id="ov-roles-h">{t("copy.portal.overview.open_roles_heading")}</h2>
+            <Link href={`/${tenant}/jobs`} className="ov-link">View all</Link>
           </div>
           {data.jobs.length === 0 ? (
-            <p className="muted">{t("copy.portal.overview.open_roles_empty")} <Link href={`/${tenant}/jobs/new`}>{t("copy.portal.overview.open_roles_create")}</Link>.</p>
+            <p className="ov-empty">
+              {t("copy.portal.overview.open_roles_empty")}{" "}
+              <Link href={`/${tenant}/jobs/new`}>{t("copy.portal.overview.open_roles_create")}</Link>.
+            </p>
           ) : (
-            <div className="table-wrap">
-              <table>
-                <thead>
-                  <tr><th>Role</th><th>Applied</th><th>Status</th><th /></tr>
-                </thead>
-                <tbody>
-                  {data.jobs.slice(0, 6).map((job) => (
-                    <tr key={job.id}>
-                      <td className="role">
-                        <Link href={`/${tenant}/jobs/${job.id}`} style={{ color: "inherit" }}>{job.title}</Link>
-                        {job.createdAt && (
-                          <small>Created {new Date(job.createdAt).toLocaleDateString()}</small>
-                        )}
-                      </td>
-                      <td>{job._count.candidates}</td>
-                      <td>
-                        <span className={`pill ${job.status === "open" ? "ok" : job.status === "draft" ? "gate" : "mute"}`}>
-                          {job.status}
-                        </span>
-                      </td>
-                      <td>
-                        <Link href={`/${tenant}/jobs/${job.id}/shortlist`} className="rowbtn">Open</Link>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>
-
-        <div className="card">
-          <h2>{t("copy.portal.overview.activity_heading")}</h2>
-          {data.activity.length === 0 ? (
-            <p className="muted">{t("copy.portal.overview.activity_empty")}</p>
-          ) : (
-            <div className="feed">
-              {data.activity.map((e, i) => (
-                <div className="ev" key={`${e.at}-${i}`}>
-                  <time>{timeOf(e.at)}</time>
-                  <div><b>{e.title}</b> <span>· {e.detail}</span></div>
-                </div>
+            <ul className="ov-roles">
+              {data.jobs.slice(0, 6).map((job) => (
+                <li key={job.id} className="ov-role">
+                  <span className="ov-role-ava" aria-hidden>{job.title.trim().charAt(0).toUpperCase() || "?"}</span>
+                  <div className="ov-role-text">
+                    <Link href={`/${tenant}/jobs/${job.id}`} className="ov-role-title">{job.title}</Link>
+                    {job.createdAt && <small>Created {new Date(job.createdAt).toLocaleDateString()}</small>}
+                  </div>
+                  <span className="ov-role-n">
+                    <b>{job._count.candidates}</b>
+                    <small>applied</small>
+                  </span>
+                  <span className={`ov-pill ${job.status === "open" ? "ok" : job.status === "draft" ? "gate" : "mute"}`}>
+                    {job.status}
+                  </span>
+                  <Link href={`/${tenant}/jobs/${job.id}/shortlist`} className="ov-btn ov-btn-line ov-btn-sm">View</Link>
+                </li>
               ))}
-            </div>
+            </ul>
+          )}
+        </section>
+
+        <section className="ov-card ov-activity" aria-labelledby="ov-activity-h">
+          <div className="ov-card-head">
+            <h2 id="ov-activity-h">{t("copy.portal.overview.activity_heading")}</h2>
+          </div>
+          {data.activity.length === 0 ? (
+            <p className="ov-empty">{t("copy.portal.overview.activity_empty")}</p>
+          ) : (
+            <ol className="ov-feed">
+              {data.activity.map((e, i) => (
+                <li className="ov-ev" key={`${e.at}-${i}`}>
+                  <time>{timeOf(e.at)}</time>
+                  <span className="ov-ev-dot" aria-hidden />
+                  <div className="ov-ev-text">
+                    <b>{e.title}</b>
+                    <span>{e.detail}</span>
+                  </div>
+                </li>
+              ))}
+            </ol>
           )}
 
           {data.mailboxes.slice(0, 1).map((m) => (
-            <div className="mail" key={m.id}>
-              <div>
+            <div className="ov-mail" key={m.id}>
+              <span className="ov-mail-ico" aria-hidden>
+                <NavIcon name="email" size={16} />
+              </span>
+              <div className="ov-mail-text">
                 <b>{m.address}</b>
                 <span>
                   {m.autoRoute ? "All roles" : "One role"} ·{" "}
                   {m.lastPollAt ? `checked ${timeOf(m.lastPollAt)}` : "not polled yet"}
                 </span>
               </div>
-              <span className={`pill ${m.status === "connected" ? "ok" : "bad"}`}>{m.status}</span>
+              <span className={`ov-pill ${m.status === "connected" ? "ok" : "bad"}`}>{m.status}</span>
             </div>
           ))}
-        </div>
+        </section>
       </div>
 
-      <div className="card">
-        <div className="sec-h">
-          <h2 style={{ margin: 0 }}>{t("copy.portal.overview.latest_heading")}</h2>
-          <Link href={`/${tenant}/pipeline`}>All {stats.candidates}</Link>
+      <section className="ov-card" aria-labelledby="ov-latest-h">
+        <div className="ov-card-head">
+          <h2 id="ov-latest-h">{t("copy.portal.overview.latest_heading")}</h2>
+          <Link href={`/${tenant}/pipeline`} className="ov-link">All {stats.candidates}</Link>
         </div>
         {data.recentCandidates.length === 0 ? (
-          <p className="muted">{t("copy.portal.overview.latest_empty")}</p>
+          <p className="ov-empty">{t("copy.portal.overview.latest_empty")}</p>
         ) : (
           <div className="table-wrap">
-            <table>
+            <table className="ov-table">
               <thead>
                 <tr><th>Candidate</th><th>Role</th><th>Phone</th><th>Source</th><th>Stage</th></tr>
               </thead>
               <tbody>
                 {data.recentCandidates.slice(0, 6).map((c) => {
                   const job = data.jobs.find((j) => j.id === c.jobId);
+                  const label = c.name ?? c.email ?? "Unnamed";
                   return (
                     <tr key={c.id}>
-                      <td className="role">
-                        <Link href={`/${tenant}/candidates/${c.id}`} style={{ color: "inherit" }}>
-                          {c.name ?? c.email ?? "Unnamed"}
-                        </Link>
+                      <td>
+                        <span className="ov-who">
+                          <span className="ov-who-ava" aria-hidden>{initials(c.name ?? c.email)}</span>
+                          <Link href={`/${tenant}/candidates/${c.id}`}>{label}</Link>
+                        </span>
                       </td>
                       <td>{job?.title ?? "—"}</td>
-                      <td>{c.phoneE164 ?? <span className="pill bad">No phone</span>}</td>
-                      <td>{c.routedBy ?? "—"}</td>
+                      <td className="ov-num">{c.phoneE164 ?? <span className="ov-pill bad">No phone</span>}</td>
+                      <td className="ov-muted">{c.routedBy ?? "—"}</td>
                       <td>
                         {c.parseFailed
-                          ? <span className="pill mute">CV unreadable</span>
-                          : <span className="pill ok">Filed</span>}
+                          ? <span className="ov-pill mute">CV unreadable</span>
+                          : <span className="ov-pill ok">Filed</span>}
                       </td>
                     </tr>
                   );
@@ -435,8 +505,7 @@ export default function OverviewPage({ params }: { params: { tenant: string } })
             </table>
           </div>
         )}
-      </div>
-
+      </section>
     </div>
   );
 }

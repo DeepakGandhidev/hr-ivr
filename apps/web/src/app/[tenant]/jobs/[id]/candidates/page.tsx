@@ -11,6 +11,8 @@ import ScreeningDetail from "@/components/ScreeningDetail";
 import { CandidateStatusBadge } from "@/components/CandidateStatus";
 import { JobShellError, JobTabHeader, JobTabs, useJobSummary, verdictLabel } from "@/components/JobShell";
 import { firstLine } from "@/components/Markdown";
+import { NavIcon } from "@/components/NavIcons";
+import ScoreRing from "@/components/ScoreRing";
 import { useToast } from "@/components/Toast";
 import { plural, timeAgo } from "@/lib/format";
 import { CANDIDATE_STATUSES, type CandidateStatus } from "@pratibha/shared";
@@ -55,7 +57,57 @@ interface Candidate {
 
 type Sort = "score" | "newest" | "name";
 
+/** Quick filters over the screening outcome. "All" is the absence of one. */
+type Outcome = "all" | "suggested" | "not" | "unscreened" | "failed" | "nophone" | "shortlist";
+
+const OUTCOMES: Array<{ value: Outcome; label: string; always?: boolean; tone?: "ok" | "warn" | "bad"; empty: string }> = [
+  { value: "all", label: "All", always: true, empty: "" },
+  { value: "suggested", label: "Suggested", always: true, tone: "ok", empty: "Nobody is suggested yet." },
+  { value: "not", label: "Not suggested", always: true, empty: "Nobody has been marked not suggested." },
+  { value: "unscreened", label: "Unscreened", always: true, empty: "Everyone has been screened." },
+  { value: "failed", label: "Screening failed", tone: "bad", empty: "No failed screenings." },
+  { value: "nophone", label: "No phone", tone: "warn", empty: "Everyone has a phone number." },
+  { value: "shortlist", label: "On shortlist", empty: "Nobody is on the shortlist yet." },
+];
+
 const nameOf = (c: Candidate) => c.name || c.email || "Unnamed candidate";
+
+/** "DM" for Divya Menon, "D" for divya@…, "?" when there is nothing to go on. */
+function initialsOf(c: Candidate): string {
+  const parts = (c.name ?? "").trim().split(/\s+/).filter(Boolean);
+  if (parts.length >= 2) return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return (c.email ?? "").trim().charAt(0).toUpperCase() || "?";
+}
+
+/** What the CV parser read, for the line under the name. Strings only; nothing is inferred. */
+function profileOf(c: Candidate): string[] {
+  const p = c.cvParsed ?? {};
+  const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null);
+  return [str(p.experience), str(p.location)].filter((x): x is string => x !== null);
+}
+
+/** Active shortlist membership. Removal is recorded rather than deleted, so a row's presence is not the answer on its own. */
+function shortlistOf(c: Candidate) {
+  const active = c.shortlistItems.filter((item) => item.finalState !== "removed" && !item.removedBy);
+  return {
+    on: active.length > 0,
+    approved: active.some((item) => item.finalState === "approved" && item.shortlist.status === "approved"),
+  };
+}
+
+/** Every quick filter this candidate falls under, against today's threshold. */
+function outcomesOf(c: Candidate, threshold: number): Set<Outcome> {
+  const latest = c.screenings?.[0];
+  const out = new Set<Outcome>(["all"]);
+  if (!latest) out.add("unscreened");
+  else if (latest.failed) out.add("failed");
+  else if (latest.score >= threshold) out.add("suggested");
+  else out.add("not");
+  if (!c.phoneE164) out.add("nophone");
+  if (shortlistOf(c).on) out.add("shortlist");
+  return out;
+}
 
 /**
  * A job's candidates.
@@ -85,6 +137,7 @@ export default function CandidatesPage({ params }: { params: { tenant: string; i
   const [query, setQuery] = useState("");
   const [stage, setStage] = useState<CandidateStatus | "all">("all");
   const [sort, setSort] = useState<Sort>("score");
+  const [outcome, setOutcome] = useState<Outcome>("all");
 
   // Dialogs
   const [emailing, setEmailing] = useState<Candidate | null>(null);
@@ -216,10 +269,28 @@ export default function CandidatesPage({ params }: { params: { tenant: string; i
     null
   );
 
+  // ?missing=phone (the link from a job card's attention strip) is the
+  // "No phone" quick filter, arrived at by URL.
+  const activeOutcome: Outcome = missingPhoneOnly ? "nophone" : outcome;
+  function pickOutcome(next: Outcome) {
+    setOutcome(next);
+    if (missingPhoneOnly && next !== "nophone") router.replace(pathname);
+  }
+
+  // A pressed chip stays even at zero (after an archive or a phone number is
+  // added), so the empty table is never shown under an unmarked filter.
+  const outcomeCounts = useMemo(
+    () =>
+      OUTCOMES.map((o) => ({ ...o, count: candidates.filter((c) => outcomesOf(c, threshold).has(o.value)).length })).filter(
+        (o) => o.always || o.count > 0 || o.value === activeOutcome
+      ),
+    [candidates, threshold, activeOutcome]
+  );
+
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase();
     const rows = candidates.filter((c) => {
-      if (missingPhoneOnly && c.phoneE164) return false;
+      if (activeOutcome !== "all" && !outcomesOf(c, threshold).has(activeOutcome)) return false;
       if (stage !== "all" && c.status !== stage) return false;
       if (!q) return true;
       return [c.name, c.email, c.phoneE164].some((v) => v?.toLowerCase().includes(q));
@@ -231,14 +302,26 @@ export default function CandidatesPage({ params }: { params: { tenant: string; i
       name: (a, b) => nameOf(a).localeCompare(nameOf(b)),
     };
     return [...rows].sort(compare[sort]);
-  }, [candidates, query, stage, sort, missingPhoneOnly]);
+  }, [candidates, query, stage, sort, activeOutcome, threshold]);
 
   if (summaryError) return <JobShellError />;
 
   const otherJobs = jobs.filter((j) => j.id !== id);
+  const screenedCount = candidates.length - unscreened.length;
+
+  // A specific sentence only when it is the sole narrowing, so it is always true.
+  const emptyText = query.trim()
+    ? `No candidates match “${query.trim()}”.`
+    : activeOutcome !== "all" && stage !== "all"
+      ? "No candidates match these filters."
+      : activeOutcome !== "all"
+        ? OUTCOMES.find((o) => o.value === activeOutcome)?.empty || "No candidates match these filters."
+        : stage !== "all"
+          ? `Nobody is at the ${statusLabel(stage)} stage.`
+          : "No candidates match these filters.";
 
   return (
-    <div className="jm">
+    <div className="jm cd">
       <JobTabHeader
         title={t("copy.portal.job.tab_candidates")}
         intro={t("copy.portal.job.candidates.intro")}
@@ -246,147 +329,194 @@ export default function CandidatesPage({ params }: { params: { tenant: string; i
       />
       <JobTabs active="candidates" />
 
-      {error && <div className="notice notice-error">{error}</div>}
+      {error && <div className="notice notice-error cd-notice">{error}</div>}
       {message && (
-        <div className="notice notice-success" role="status">
+        <div className="notice notice-success cd-notice" role="status">
           {message}
         </div>
       )}
 
-      {/* J33 — toolbar */}
-      <div className="jm-toolbar">
-        <input
-          type="search"
-          className="jm-search"
-          placeholder="Search candidates"
-          aria-label="Search candidates"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-        />
-        <label className="jm-select">
-          <span className="jm-select-label">Stage</span>
-          <select value={stage} onChange={(e) => setStage(e.target.value as CandidateStatus | "all")}>
-            <option value="all">All</option>
-            {CANDIDATE_STATUSES.map((s) => (
-              <option key={s} value={s}>
-                {statusLabel(s)}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="jm-select">
-          <span className="jm-select-label">Sort</span>
-          <select value={sort} onChange={(e) => setSort(e.target.value as Sort)}>
-            <option value="score">Score</option>
-            <option value="newest">Newest</option>
-            <option value="name">Name</option>
-          </select>
-        </label>
-        <div className="jm-spacer" />
-        {waiting > 0 && (
-          <Link href={`/${tenant}/jobs/${id}/shortlist`} className="saffron-link">
-            {waiting} waiting for approval <span aria-hidden="true">→</span> Go to shortlist
-          </Link>
-        )}
-      </div>
-
-      {/* J34 — quiet status, or the one bulk action when there is work */}
-      {candidates.length > 0 && (
-        <div className="status-line">
-          {bulk ? (
-            <span role="status">
-              Screening {bulk.done} of {bulk.total}…
+      {/* J33 — toolbar: find, narrow, sort; the one bulk action when there is work */}
+      <section className="cd-bar" aria-label="Find candidates">
+        <div className="cd-bar-row">
+          <div className="cd-search">
+            <NavIcon name="search" size={15} />
+            <input
+              type="search"
+              placeholder="Search candidates"
+              aria-label="Search candidates"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+          </div>
+          <label className="cd-sel">
+            <span>Stage</span>
+            <span className="cd-select">
+              <select value={stage} onChange={(e) => setStage(e.target.value as CandidateStatus | "all")} aria-label="Stage">
+                <option value="all">All</option>
+                {CANDIDATE_STATUSES.map((s) => (
+                  <option key={s} value={s}>
+                    {statusLabel(s)}
+                  </option>
+                ))}
+              </select>
+              <Chevron />
             </span>
-          ) : unscreened.length === 0 ? (
-            <span>
-              All {candidates.length} screened
-              {lastNewCv && ` · last new CV ${timeAgo(lastNewCv)}`}
+          </label>
+          <label className="cd-sel">
+            <span>Sort</span>
+            <span className="cd-select">
+              <select value={sort} onChange={(e) => setSort(e.target.value as Sort)} aria-label="Sort candidates">
+                <option value="score">Score</option>
+                <option value="newest">Newest</option>
+                <option value="name">Name</option>
+              </select>
+              <Chevron />
             </span>
-          ) : (
-            <>
-              {perms?.canScreen && (
-                <button type="button" className="btn-ink sm" onClick={screenAll}>
-                  Screen {unscreened.length} unscreened
-                </button>
-              )}
-              <span>
-                {candidates.length - unscreened.length} of {plural(candidates.length, "candidate")} screened
-                {lastNewCv && ` · last new CV ${timeAgo(lastNewCv)}`}
-              </span>
-            </>
+          </label>
+          <span className="cd-spacer" />
+          {waiting > 0 && (
+            <Link href={`/${tenant}/jobs/${id}/shortlist`} className="cd-waiting">
+              <NavIcon name="alert" size={14} />
+              {waiting} waiting for approval
+              <NavIcon name="arrowUp" size={13} className="cd-rot" />
+            </Link>
+          )}
+          {perms?.canScreen && unscreened.length > 0 && !bulk && (
+            <button type="button" className="cd-btn cd-btn-amber" onClick={screenAll}>
+              <NavIcon name="sparkles" size={15} /> Screen {unscreened.length} unscreened
+            </button>
           )}
         </div>
-      )}
+
+        {candidates.length > 0 && (
+          <div className="cd-bar-row cd-filters" role="group" aria-label="Show">
+            <span className="cd-filters-label">Show</span>
+            {outcomeCounts.map((o) => (
+              <button
+                key={o.value}
+                type="button"
+                className={`cd-chip${o.tone ? ` is-${o.tone}` : ""}`}
+                aria-pressed={activeOutcome === o.value}
+                onClick={() => pickOutcome(o.value)}
+              >
+                {o.label} <b>{o.count}</b>
+              </button>
+            ))}
+            {/* J34 — quiet status, or the bulk run's progress */}
+            <span className="cd-status" role="status">
+              {bulk ? (
+                <>
+                  <span className="cd-spin" aria-hidden="true" />
+                  Screening {bulk.done} of {bulk.total}…
+                </>
+              ) : unscreened.length === 0 ? (
+                <>
+                  <NavIcon name="check" size={13} />
+                  All {candidates.length} screened
+                  {lastNewCv && ` · last new CV ${timeAgo(lastNewCv)}`}
+                </>
+              ) : (
+                <>
+                  {screenedCount} of {plural(candidates.length, "candidate")} screened
+                  {lastNewCv && ` · last new CV ${timeAgo(lastNewCv)}`}
+                </>
+              )}
+            </span>
+          </div>
+        )}
+        {bulk && (
+          <div className="cd-progress" aria-hidden="true">
+            <i style={{ width: `${Math.round((bulk.done / Math.max(1, bulk.total)) * 100)}%` }} />
+          </div>
+        )}
+      </section>
 
       {missingPhoneOnly && (
-        <div className="notice notice-info filter-note">
+        <div className="cd-note">
+          <NavIcon name="calls" size={15} />
           <span>
             Showing candidates whose CV arrived without a phone number. Pratibha recognises candidates by their number
             when they call, so add one from the row&apos;s menu.
           </span>
-          <button type="button" className="btn-link" onClick={() => router.replace(pathname)}>
+          <button
+            type="button"
+            className="cd-link"
+            onClick={() => {
+              setOutcome("all");
+              router.replace(pathname);
+            }}
+          >
             Show everyone
           </button>
         </div>
       )}
 
       {!loaded ? (
-        <p className="muted">Loading…</p>
+        <div className="cd-card cd-skeleton" aria-busy="true" aria-label="Loading candidates">
+          {[0, 1, 2, 3].map((i) => (
+            <div key={i} className="cd-skel-row">
+              <i className="sk-ava" />
+              <i className="sk-line" />
+              <i className="sk-ring" />
+              <i className="sk-pill" />
+              <i className="sk-long" />
+            </div>
+          ))}
+        </div>
       ) : candidates.length === 0 ? (
-        <div className="jm-card empty">
+        <div className="cd-empty-page">
+          <span className="cd-empty-mark" aria-hidden="true">
+            <NavIcon name="userPlus" size={28} />
+          </span>
           <h3>No candidates yet</h3>
           <p>
             Add CVs, one or a whole folder at a time, or connect a mailbox and applications will be imported and
             parsed automatically as they arrive.
           </p>
-          <Link href={`/${tenant}/settings/email`} className="btn-line" style={{ marginTop: 16 }}>
-            Connect a mailbox
+          <Link href={`/${tenant}/settings/email`} className="cd-btn cd-btn-line">
+            <NavIcon name="email" size={15} /> Connect a mailbox
           </Link>
         </div>
       ) : shown.length === 0 ? (
-        <div className="jm-card empty">
-          <p>No candidates match these filters.</p>
+        <div className="cd-empty">
+          <NavIcon name="search" size={18} />
+          <p>{emptyText}</p>
         </div>
       ) : (
-        <div className="jm-card flush">
-          <table className="rtable cand-table">
+        <div className="cd-card">
+          <table className="cd-table" role="table">
             <caption className="visually-hidden">Candidates for {summary?.job.title ?? "this job"}</caption>
             <colgroup>
-              <col className="c-name" />
+              <col className="c-who" />
               <col className="c-score" />
-              <col className="c-screen" />
+              <col className="c-verdict" />
               <col className="c-stage" />
               <col />
               <col className="c-actions" />
             </colgroup>
-            <thead>
-              <tr>
-                <th scope="col">Candidate</th>
-                <th scope="col">Score</th>
-                <th scope="col">Screening</th>
-                <th scope="col">Stage</th>
-                <th scope="col">Why</th>
-                <th scope="col">
+            <thead role="rowgroup">
+              <tr role="row">
+                <th role="columnheader" scope="col">Candidate</th>
+                <th role="columnheader" scope="col">Score</th>
+                <th role="columnheader" scope="col">Screening</th>
+                <th role="columnheader" scope="col">Stage</th>
+                <th role="columnheader" scope="col">Why</th>
+                <th role="columnheader" scope="col">
                   <span className="visually-hidden">Actions</span>
                 </th>
               </tr>
             </thead>
-            <tbody>
+            <tbody role="rowgroup">
               {shown.map((candidate) => {
                 const latest = candidate.screenings?.[0];
                 const who = nameOf(candidate);
-                // Removal is recorded rather than deleted, so a row's presence
-                // is not the answer on its own.
-                const activeItems = candidate.shortlistItems.filter(
-                  (item) => item.finalState !== "removed" && !item.removedBy
-                );
-                const onShortlist = activeItems.length > 0;
-                const approved = activeItems.some(
-                  (item) => item.finalState === "approved" && item.shortlist.status === "approved"
-                );
+                const { on: onShortlist, approved } = shortlistOf(candidate);
                 const report = candidate.interviewCalls?.find((c) => c.assessmentReport)?.assessmentReport ?? null;
                 const rowBusy = busy === candidate.id || Boolean(bulk);
                 const noPhone = !candidate.phoneE164;
+                const profile = profileOf(candidate);
+                const reason = latest ? firstLine(latest.reasonSummary) : "";
 
                 // J32 — one primary per row, by state.
                 let primary: React.ReactNode = null;
@@ -394,7 +524,7 @@ export default function CandidatesPage({ params }: { params: { tenant: string; i
                   primary = (
                     <Link
                       href={`/${tenant}/jobs/${id}/interviews?report=${report.id}`}
-                      className="btn-line sm"
+                      className="cd-btn cd-btn-line cd-btn-sm"
                       aria-label={`View interview report for ${who}`}
                     >
                       View report
@@ -405,22 +535,28 @@ export default function CandidatesPage({ params }: { params: { tenant: string; i
                     primary = (
                       <button
                         type="button"
-                        className="btn-line sm"
+                        className="cd-btn cd-btn-line cd-btn-sm"
                         disabled={rowBusy}
                         onClick={() => screenCandidate(candidate)}
                         aria-label={`Screen ${who}`}
                       >
+                        <NavIcon name="sparkles" size={13} />
                         {busy === candidate.id ? "Screening…" : "Screen"}
                       </button>
                     );
                   }
                 } else if (onShortlist) {
-                  primary = <span className="row-state">{approved ? "Approved" : "On shortlist"}</span>;
+                  primary = (
+                    <span className="cd-state">
+                      <NavIcon name="check" size={13} />
+                      {approved ? "Approved" : "On shortlist"}
+                    </span>
+                  );
                 } else if (suggested(latest) && perms?.canEditShortlist) {
                   primary = (
                     <button
                       type="button"
-                      className="btn-ink sm"
+                      className="cd-btn cd-btn-amber cd-btn-sm"
                       disabled={rowBusy}
                       onClick={() => toggleShortlist(candidate, true)}
                       aria-label={`Shortlist ${who}`}
@@ -466,65 +602,70 @@ export default function CandidatesPage({ params }: { params: { tenant: string; i
                 ];
 
                 return (
-                  <tr key={candidate.id}>
-                    <td data-label="Candidate">
-                      <div className="cell-name">
-                        <Link href={`/${tenant}/candidates/${candidate.id}`}>
-                          {candidate.name || <span className="text-danger">Could not parse</span>}
+                  <tr key={candidate.id} role="row" className={busy === candidate.id ? "is-busy" : undefined}>
+                    <td role="cell" className="cd-who">
+                      <span className={`cd-ava${candidate.name ? "" : " is-unparsed"}`} aria-hidden="true">
+                        {initialsOf(candidate)}
+                      </span>
+                      <div className="cd-who-text">
+                        <Link href={`/${tenant}/candidates/${candidate.id}`} className="cd-name">
+                          {candidate.name || <span className="cd-unparsed">Could not parse</span>}
                         </Link>
-                      </div>
-                      <div className="cell-sub">{candidate.email || "No email"}</div>
-                      {(noPhone || candidate.routedBy === "fallback") && (
-                        <div className="cell-flags">
-                          {noPhone && <span className="chip sm chip-clay">No phone</span>}
-                          {candidate.routedBy === "fallback" && (
-                            // The router could not match this application to a
-                            // job and filed it here as a last resort.
-                            <span className="chip sm chip-amber">Filed here as fallback</span>
-                          )}
-                        </div>
-                      )}
-                    </td>
-                    <td data-label="Score">
-                      {latest ? (
-                        <div className="score-cell">
-                          <span className="score-n">{latest.score}</span>
-                          <span className="score-bar" aria-hidden="true">
-                            <i
-                              className={latest.score >= threshold ? "ok" : "warn"}
-                              style={{ width: `${Math.max(2, Math.min(100, latest.score))}%` }}
-                            />
+                        <span className="cd-mail">{candidate.email || "No email"}</span>
+                        {profile.length > 0 && <span className="cd-prof">{profile.join(" · ")}</span>}
+                        {(noPhone || candidate.routedBy === "fallback") && (
+                          <span className="cd-flags">
+                            {noPhone && (
+                              <span className="cd-flag is-bad">
+                                <NavIcon name="calls" size={11} /> No phone
+                              </span>
+                            )}
+                            {candidate.routedBy === "fallback" && (
+                              // The router could not match this application to a
+                              // job and filed it here as a last resort.
+                              <span className="cd-flag is-warn">Filed here as fallback</span>
+                            )}
                           </span>
-                        </div>
+                        )}
+                      </div>
+                    </td>
+                    <td role="cell" className="cd-score">
+                      {latest ? (
+                        <>
+                          <ScoreRing score={latest.score} ok={latest.score >= threshold} />
+                          <span className="visually-hidden">Score {latest.score}</span>
+                        </>
                       ) : (
-                        <span className="muted">—</span>
+                        <span className="cd-dash" aria-label="No score yet">
+                          —
+                        </span>
                       )}
                     </td>
-                    <td data-label="Screening">
+                    <td role="cell" className="cd-verdict-cell">
                       {latest?.failed ? (
-                        <span className="chip chip-clay">Screening failed</span>
+                        <span className="cd-verdict is-bad">
+                          <i aria-hidden="true" />
+                          Screening failed
+                        </span>
                       ) : (
-                        <span
-                          className={`chip ${
-                            suggested(latest) ? "chip-green" : "chip-neutral"
-                          }`}
-                        >
+                        <span className={`cd-verdict${latest ? (suggested(latest) ? " is-ok" : " is-no") : " is-none"}`}>
+                          <i aria-hidden="true" />
                           {verdictLabel(latest ? (suggested(latest) ? "shortlist" : "archive") : null)}
                         </span>
                       )}
                     </td>
-                    <td data-label="Stage">
+                    <td role="cell" className="cd-stage">
                       <CandidateStatusBadge status={candidate.status} />
                     </td>
-                    <td data-label="Why">
+                    <td role="cell" className="cd-why">
                       {latest ? (
-                        <div className="why-cell">
-                          <span className="why-text" title={firstLine(latest.reasonSummary)}>
-                            {firstLine(latest.reasonSummary) || "No reason recorded."}
+                        <div className="cd-why-cell">
+                          <span className="cd-why-text" title={reason}>
+                            {reason || "No reason recorded."}
                           </span>
                           <button
                             type="button"
-                            className="btn-link"
+                            className="cd-link"
                             onClick={() => setViewing({ candidate, screening: latest })}
                             aria-label={`View the full screening for ${who}`}
                           >
@@ -532,11 +673,11 @@ export default function CandidatesPage({ params }: { params: { tenant: string; i
                           </button>
                         </div>
                       ) : (
-                        <span className="muted">Not screened yet</span>
+                        <span className="cd-dash">Not screened yet</span>
                       )}
                     </td>
-                    <td data-label="Actions" className="cell-actions">
-                      <div className="row-actions">
+                    <td role="cell" className="cd-actions">
+                      <div className="cd-row-actions">
                         {primary}
                         <ActionMenu label={`More actions for ${who}`} items={menu} size="sm" />
                       </div>
@@ -550,7 +691,7 @@ export default function CandidatesPage({ params }: { params: { tenant: string; i
       )}
 
       {shown.length !== candidates.length && candidates.length > 0 && (
-        <p className="table-foot">
+        <p className="cd-foot">
           Showing {shown.length} of {plural(candidates.length, "candidate")}
         </p>
       )}
@@ -619,6 +760,15 @@ export default function CandidatesPage({ params }: { params: { tenant: string; i
 
       {toast.node}
     </div>
+  );
+}
+
+/** The dropdown's own chevron, so it reads as a menu like the other panel selects. */
+function Chevron() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path d="m6 9 6 6 6-6" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
   );
 }
 

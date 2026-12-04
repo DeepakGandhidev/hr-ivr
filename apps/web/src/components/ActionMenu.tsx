@@ -216,7 +216,7 @@ export default function ActionMenu({
                 }}
               >
                 {item.label}
-                {item.disabled && item.hint && <span className="visually-hidden"> ({item.hint})</span>}
+                {item.disabled && item.hint && <span className="action-menu-hint">{item.hint}</span>}
               </button>
             )
           )}

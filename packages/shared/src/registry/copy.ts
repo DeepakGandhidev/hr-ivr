@@ -270,6 +270,7 @@ const AUTH: SettingDef[] = [
   ...section('Sign up', 'copy.auth.signup', 'The create-a-workspace screen.', [
     { k: 'title', label: 'Heading', text: 'Create your workspace' },
     { k: 'subtitle', label: 'Sub-heading', text: 'Start screening candidates automatically.' },
+    { k: 'free_plan', label: 'Free plan note', text: '**Free for {days} days** on the Free plan: every feature, no card needed. Pick a paid plan only when you are ready.', vars: ['days'] },
     { k: 'company_label', label: 'Company field', text: 'Company name' },
     { k: 'slug_label', label: 'Workspace URL field', text: 'Workspace URL' },
     { k: 'slug_help', label: 'Workspace URL help', text: 'Lowercase letters, numbers and hyphens.' },
@@ -530,6 +531,8 @@ const PORTAL: SettingDef[] = [
     { k: 'free_plan_name', label: 'Free plan name', text: 'Free' },
     { k: 'free_plan_period', label: 'Free plan price suffix', text: '/{days} days', vars: ['days'] },
     { k: 'free_plan_left', label: 'Free plan days left', text: 'Current plan · {days} left', vars: ['days'], note: 'days is a count with its noun, e.g. "12 days".' },
+    { k: 'free_plan_paid_note', label: 'Free plan explanation (paid workspace)', text: 'Every new workspace starts here for {days} days. You are on a paid plan, so it no longer applies.', vars: ['days'] },
+    { k: 'free_plan_unavailable', label: 'Free plan footer (paid workspace)', text: 'For new workspaces' },
     { k: 'free_plan_note', label: 'Free plan explanation', text: 'Every feature, half of Starter. Pick a plan any time: your jobs, candidates and reports carry over.' },
     { k: 'owner_only', label: 'Only the owner (tooltip)', text: 'Only the workspace owner can change the plan' },
     { k: 'payment_heading', label: 'Payment method heading', text: 'Payment method' },

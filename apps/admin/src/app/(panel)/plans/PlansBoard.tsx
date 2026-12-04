@@ -58,8 +58,8 @@ export function PlansBoard(props: {
   plans: PlanCard[];
   packs: (Pack & { draft: (Pack & { retireOnPublish: boolean }) | null })[];
   newPacks: (Pack & { retireOnPublish: boolean })[];
-  trial: { minutes: number; days: number };
-  trialDraft: { minutes: number; days: number } | null;
+  trial: FreePlan;
+  trialDraft: FreePlan | null;
 }) {
   const router = useRouter();
   const toast = useToast();
@@ -70,7 +70,7 @@ export function PlansBoard(props: {
     ...props.plans.filter((p) => p.draft).map((p) => `${p.name}: ${p.changes.join(", ")}`),
     ...props.packs.filter((p) => p.draft).map((p) => (p.draft!.retireOnPublish ? `${packName(p)} pack: off sale` : `${packName(p)} pack: ${packName(p.draft!)} at ${rupees(p.draft!.priceInr)}`)),
     ...props.newPacks.map((p) => `New pack: ${packName(p)} at ${rupees(p.priceInr)}`),
-    ...(props.trialDraft ? [`Trial: ${props.trialDraft.minutes} minutes, ${props.trialDraft.days} days`] : []),
+    ...(props.trialDraft ? [`Free plan: ${props.trialDraft.days} days, ${props.trialDraft.minutes} minutes, ${props.trialDraft.screenings} screenings, ${props.trialDraft.jobLimit} roles`] : []),
   ];
 
   async function publish() {
@@ -474,23 +474,46 @@ function PacksCard({
   );
 }
 
+/** The free plan's numbers, as stored on the trial. */
+interface FreePlan {
+  minutes: number;
+  days: number;
+  screenings: number;
+  jobLimit: number;
+}
+
+const FREE_FIELDS: Array<{ key: keyof FreePlan; label: string }> = [
+  { key: "days", label: "Days" },
+  { key: "minutes", label: "Interview minutes" },
+  { key: "screenings", label: "CV screenings" },
+  { key: "jobLimit", label: "Open roles" },
+];
+
+/**
+ * The free plan every signup starts on (stored as the trial). Edited like the
+ * plans: a draft here, live on Publish.
+ */
 function TrialCard({
   trial,
   draft,
   canEdit,
   onSaved,
 }: {
-  trial: { minutes: number; days: number };
-  draft: { minutes: number; days: number } | null;
+  trial: FreePlan;
+  draft: FreePlan | null;
   canEdit: boolean;
   onSaved: (m: string) => void;
 }) {
   const start = draft ?? trial;
-  const [minutes, setMinutes] = useState(String(start.minutes));
-  const [days, setDays] = useState(String(start.days));
+  const [values, setValues] = useState<Record<keyof FreePlan, string>>({
+    minutes: String(start.minutes),
+    days: String(start.days),
+    screenings: String(start.screenings),
+    jobLimit: String(start.jobLimit),
+  });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const dirty = Number(minutes) !== start.minutes || Number(days) !== start.days;
+  const dirty = FREE_FIELDS.some(({ key }) => Number(values[key]) !== start[key]);
 
   async function call(path: string, body?: unknown) {
     setBusy(true);
@@ -508,30 +531,50 @@ function TrialCard({
   return (
     <div className="card card-pad">
       <div className="card-row">
-        <div className="grow card-title">Trial</div>
+        <div className="grow card-title">Free plan</div>
         {draft ? <span className="chip sm chip-amber">Edited, not published</span> : <span className="chip sm chip-green">Live</span>}
       </div>
       <div className="grid-2" style={{ gap: 9 }}>
-        <div>
-          <label className="label" htmlFor="trial-min">Minutes</label>
-          <input id="trial-min" className={`input sm${Number(minutes) !== trial.minutes ? " draft" : ""}`} value={minutes}
-            onChange={(e) => setMinutes(e.target.value.replace(/\D/g, ""))} disabled={!canEdit} aria-label="Trial minutes" />
-        </div>
-        <div>
-          <label className="label" htmlFor="trial-days">Days</label>
-          <input id="trial-days" className={`input sm${Number(days) !== trial.days ? " draft" : ""}`} value={days}
-            onChange={(e) => setDays(e.target.value.replace(/\D/g, ""))} disabled={!canEdit} aria-label="Trial days" />
-        </div>
+        {FREE_FIELDS.map(({ key, label }) => (
+          <div key={key}>
+            <label className="label" htmlFor={`free-${key}`}>{label}</label>
+            <input
+              id={`free-${key}`}
+              className={`input sm${Number(values[key]) !== trial[key] ? " draft" : ""}`}
+              value={values[key]}
+              onChange={(e) => setValues((v) => ({ ...v, [key]: e.target.value.replace(/\D/g, "") }))}
+              disabled={!canEdit}
+            />
+          </div>
+        ))}
       </div>
-      <div className="cell-muted">No card needed to start. Minutes apply to every workspace on trial once published; days to new signups.</div>
+      <div className="cell-muted">
+        ₹0, no card needed. Every signup starts here; when the days run out the workspace is asked to pick a paid plan.
+        Allowances apply to every workspace on the free plan once published; days to new signups.
+      </div>
       <div className="hint">
-        The trial has no feature switches of its own: a trial workspace is on Starter, so it gets Starter&apos;s features and
-        limits, with the trial&apos;s own minutes, screenings and open jobs.
+        The free plan has no feature switches of its own: a free workspace is on Starter, so it gets Starter&apos;s features,
+        with the free plan&apos;s own minutes, screenings and open roles.
       </div>
       {error && <div className="error-text">{error}</div>}
       {canEdit && (dirty || draft) && (
         <div className="card-row">
-          {dirty && <button className="btn sm btn-primary" disabled={busy} onClick={() => call("/api/pricing/trial", { minutes: Number(minutes), days: Number(days) })}>Save draft</button>}
+          {dirty && (
+            <button
+              className="btn sm btn-primary"
+              disabled={busy}
+              onClick={() =>
+                call("/api/pricing/trial", {
+                  minutes: Number(values.minutes),
+                  days: Number(values.days),
+                  screenings: Number(values.screenings),
+                  jobLimit: Number(values.jobLimit),
+                })
+              }
+            >
+              Save draft
+            </button>
+          )}
           {draft && <button className="btn sm" disabled={busy} onClick={() => call("/api/pricing/trial/discard")}>Discard draft</button>}
         </div>
       )}

@@ -55,6 +55,8 @@ interface Payload {
   checkoutStatus: "paid" | "pending" | "failed" | null;
   /** The 15-day free plan, while the workspace is on it. */
   freePlan: { days: number; minutes: number; screenings: number; jobs: number; endsAt: string | null } | null;
+  /** The free plan's allowances, for workspaces no longer on it. */
+  freePlanOffer: { days: number; minutes: number; screenings: number; jobs: number };
   /** The plan is above the UPI/card AutoPay limit: AutoPay means the bank account. */
   autopayBankOnly: boolean;
 }
@@ -482,6 +484,37 @@ export default function SubscriptionPage({ params }: { params: { tenant: string 
       <section className="bl-section" id="plans" aria-labelledby="bl-plans-h">
         <h2 id="bl-plans-h" className="visually-hidden">{t("copy.portal.subscription.plan_heading")}</h2>
         <div className="bl-plans">
+          {!free && data.freePlanOffer && (
+            <article className="bl-plan" aria-disabled="true" style={{ opacity: 0.6 }}>
+              <header className="bl-plan-head">
+                <h3>{t("copy.portal.subscription.free_plan_name")}</h3>
+                <div className="bl-plan-price">
+                  <strong>{inr(0)}</strong>
+                  <span>{t("copy.portal.subscription.free_plan_period", { days: data.freePlanOffer.days })}</span>
+                </div>
+              </header>
+              <ul className="bl-plan-limits">
+                <li>
+                  <NavIcon name="callWindows" size={15} />
+                  <b>{data.freePlanOffer.minutes.toLocaleString("en-IN")}</b> interview minutes
+                </li>
+                <li>
+                  <NavIcon name="templates" size={15} />
+                  <b>{data.freePlanOffer.screenings.toLocaleString("en-IN")}</b> CV screenings
+                </li>
+                <li>
+                  <NavIcon name="jobs" size={15} />
+                  <b>{data.freePlanOffer.jobs}</b> {data.freePlanOffer.jobs === 1 ? "role" : "roles"}
+                </li>
+              </ul>
+              <p className="subtle" style={{ fontSize: 12.5, margin: "0 0 8px" }}>
+                {t("copy.portal.subscription.free_plan_paid_note", { days: data.freePlanOffer.days })}
+              </p>
+              <footer className="bl-plan-foot">
+                <span className="bl-plan-current">{t("copy.portal.subscription.free_plan_unavailable")}</span>
+              </footer>
+            </article>
+          )}
           {free && (
             <article className="bl-plan current" aria-current="true">
               <span className="bl-plan-ribbon">{t("copy.portal.subscription.current_plan")}</span>

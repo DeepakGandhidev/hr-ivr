@@ -22,7 +22,7 @@ const COLS = "minmax(0, 1fr) 90px 100px 150px 80px 120px 80px 40px";
 const FILTERS: { key: WorkspaceFilter; label: string; always: boolean }[] = [
   { key: "all", label: "All", always: true },
   { key: "paying", label: "Paying", always: true },
-  { key: "trial", label: "Trial", always: true },
+  { key: "trial", label: "Free plan", always: true },
   { key: "past_due", label: "Past due", always: true },
   { key: "suspended", label: "Suspended", always: true },
   { key: "deleted_pending", label: "Deletion pending", always: false },

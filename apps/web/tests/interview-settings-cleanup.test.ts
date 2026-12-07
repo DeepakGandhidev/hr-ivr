@@ -9,7 +9,7 @@ const page = readFileSync(
   path.join(APP_ROOT, "src/app/[tenant]/settings/protocols/page.tsx"),
   "utf8"
 );
-const css = readFileSync(path.join(APP_ROOT, "src/app/jobs-module.css"), "utf8");
+const css = readFileSync(path.join(APP_ROOT, "src/app/globals.css"), "utf8");
 
 /**
  * Two fields were doing one job: a standalone "Company name" that wrote
@@ -29,13 +29,15 @@ describe("interview settings name fields", () => {
   });
 
   it("keeps one scoped name field", () => {
-    expect(page.match(/label="Hiring under"/g)).toHaveLength(1);
+    // The Dec 2026 redesign writes the label as an element, not a prop.
+    expect(page.match(/>Hiring under</g)).toHaveLength(1);
   });
 
   it("says which name this is, and where the legal one lives", () => {
     // Whitespace-normalised: the copy is line-wrapped in JSX, and how it wraps
     // is not the requirement. That it says which name this is, is.
-    const copy = page.replace(/\s+/g, " ");
+    // "Company profile" is a link since the redesign; the words are what count.
+    const copy = page.replace(/<Link[^>]*>|<\/Link>/g, "").replace(/\s+/g, " ");
     expect(copy).toContain("The name spoken on calls. The legal name on invoices lives in Company profile.");
   });
 });
@@ -57,10 +59,11 @@ describe("interview settings layout", () => {
    * the `.field-hint` rule still exists for the screens that use it.
    */
   it("spaces helper text with a positive gap", () => {
-    // Batch 6 moved the page onto the jobs module styles; .is-help carries
-    // the gap now.
-    expect(page).toContain('className="is-help"');
-    expect(css).toMatch(/\.is-help \{ margin: 4px 0 0;/);
+    // The Dec 2026 redesign: each field is a flex column with a 6px gap, and
+    // its .iv-hint adds no margin of its own, so nothing pulls text upward.
+    expect(page).toContain('className="iv-hint"');
+    expect(css).toMatch(/\.iv-field \{ display: flex; flex-direction: column; gap: 6px;/);
+    expect(css).toMatch(/\.iv-hint \{[^}]*margin: 0;/);
 
     // Nothing may pull text upward.
     expect(page).not.toMatch(/-mt-[0-9]/);

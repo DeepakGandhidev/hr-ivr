@@ -204,6 +204,30 @@ export function submitAuthTemplate(config: WhatsAppConfig, name: string, languag
   });
 }
 
+/**
+ * Ask Meta to approve a utility template with Pratibha's own wording, with
+ * one example value per {{n}} (Meta requires them to review it). Approval
+ * usually takes minutes to a day.
+ */
+export function submitUtilityTemplate(
+  config: WhatsAppConfig,
+  name: string,
+  language: string,
+  body: string,
+  examples: string[]
+) {
+  return graphRequest<{ id?: string; status?: string }>(`${encodeURIComponent(config.wabaId)}/message_templates`, config.token, {
+    method: 'POST',
+    apiVersion: config.apiVersion,
+    body: {
+      name,
+      language,
+      category: 'UTILITY',
+      components: [{ type: 'BODY', text: body, example: { body_text: [examples] } }],
+    },
+  });
+}
+
 // ------------------------------------------------------------------ delivery
 
 /** The part of a Prisma client this needs; every app passes its own. */

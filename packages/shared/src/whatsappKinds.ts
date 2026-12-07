@@ -94,6 +94,17 @@ export const WHATSAPP_KINDS: WhatsAppKind[] = [
       'Minutes update: {{1}} has used {{2}} of its {{3}} interview minutes this month. Add minutes or change plan at {{4}} to keep interviews running. - Pratibha',
   },
   {
+    key: 'team_invite',
+    group: 'team',
+    label: 'Invitation to join a workspace',
+    to: 'The invited person, when a WhatsApp number is given on the invite',
+    when: 'An owner or admin invites them from Team (or sends it again), alongside the email. Pratibha submits the template to Meta itself; invites go on WhatsApp once Meta approves it',
+    template: 'pratibha_team_invite',
+    vars: ['Inviter name', 'Company', 'Role', 'Join link'],
+    body:
+      'Hello, {{1}} has invited you to join {{2}} on Pratibha as {{3}}. Set your password and join here: {{4}} The link works once. - Pratibha',
+  },
+  {
     key: 'demo_otp',
     group: 'website',
     label: 'Live demo verification code',

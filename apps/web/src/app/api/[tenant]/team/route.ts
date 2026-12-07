@@ -3,6 +3,7 @@ import { Action, ValidationError, UserRole } from "@pratibha/shared";
 import { withTenantAuth } from "@/lib/authz";
 import { handleApi } from "@/lib/api-errors";
 import { adminPrisma } from "@pratibha/prisma";
+import { normalizePhoneE164 } from "@pratibha/worker/src/ingestion/parser.js";
 import { assertWithinPlanLimit, planLimit } from "@/lib/plan-features";
 import { pendingMembers, sendTeamInvite } from "@/lib/team-invite";
 import { z } from "zod";
@@ -11,6 +12,8 @@ const inviteSchema = z.object({
   email: z.string().email(),
   name: z.string().min(1).max(120).optional(),
   role: z.nativeEnum(UserRole),
+  /** Optional: the invite also goes to this number on WhatsApp. */
+  phone: z.string().trim().max(20).optional().nullable(),
 });
 
 export async function GET(
@@ -50,6 +53,11 @@ export async function POST(
       throw new ValidationError("Invalid invite payload", parsed.error.flatten());
     }
 
+    const phone = parsed.data.phone ? normalizePhoneE164(parsed.data.phone) : null;
+    if (parsed.data.phone && !phone) {
+      throw new ValidationError("Enter a WhatsApp number we can recognise, like 98765 43210, or leave it empty.");
+    }
+
     const created = await withTenantAuth(tenant, Action.teamManage, async (ctx, tx) => {
       const existing = await tx.user.findUnique({
         where: { tenantId_email: { tenantId: ctx.tenant.id, email: parsed.data.email } },
@@ -69,6 +77,7 @@ export async function POST(
           email: parsed.data.email.trim().toLowerCase(),
           name: parsed.data.name,
           role: parsed.data.role,
+          phoneE164: phone,
         },
         select: { id: true, email: true, name: true, role: true, createdAt: true },
       });

@@ -119,6 +119,8 @@ const ESCALATION_LINES = {
     "I'm sorry, the line isn't clear enough for me to do this properly. Please call back on a better connection. Thanks for your patience.",
   identity_mismatch:
     "I'm sorry, I'm not able to continue with this call. I'll pass it on to the team and they'll follow up by email. Thank you.",
+  not_engaging:
+    "Okay, I think we'll stop here for today. Thank you for your time, and the team will be in touch by email if there's a next step. Bye!",
   other:
     "I'm sorry, I'm not able to continue with this call. I'll pass it on to the team and someone will be in touch by email. Thank you for your time."
 };
@@ -128,6 +130,7 @@ const ESCALATION_SETTINGS = {
   hostile_or_distressed: 'scripts.escalate_hostile',
   line_quality: 'scripts.escalate_line',
   identity_mismatch: 'scripts.escalate_identity',
+  not_engaging: 'scripts.escalate_not_engaging',
   other: 'scripts.escalate_other',
 };
 
@@ -236,13 +239,13 @@ export const TOOL_DEFINITIONS = {
   },
   escalate: {
     name: 'escalate',
-    description: 'Flag this call for a human on the team and end it politely. Use when the candidate asks to speak to a person, becomes hostile or distressed, or the line is too poor to continue. A human will follow up by email - you must never promise a call back.',
+    description: 'Flag this call for a human on the team and end it politely. Use when the candidate asks to speak to a person, becomes hostile or distressed, or the line is too poor to continue. Also use it, with category not_engaging, when the candidate is not taking the interview seriously: if you have already steered them back to the question once and they again answer with nonsense, jokes, abuse, or talk that has nothing to do with the question, do not ask more questions - end the call. A short, nervous, weak or wrong answer is still a real answer: never end the call for that. A human will follow up by email - you must never promise a call back.',
     input_schema: {
       type: 'object',
       properties: {
         category: {
           type: 'string',
-          enum: ['asked_for_human', 'hostile_or_distressed', 'line_quality', 'identity_mismatch', 'other']
+          enum: ['asked_for_human', 'hostile_or_distressed', 'line_quality', 'identity_mismatch', 'not_engaging', 'other']
         },
         reason: { type: 'string' }
       },
@@ -621,7 +624,18 @@ export class ToolExecutor {
   async #escalate({ category, reason }, session) {
     this.logger.warn({ sessionId: session.id, category, reason }, 'Call escalated');
     session.escalation = { category, reason };
-    session.finish(TERMINAL.ESCALATED);
+    // A candidate who would not take the interview seriously has still been
+    // interviewed, as far as it went: the call ends as completed, so the
+    // report is written (from the transcript, which shows why it stopped) and
+    // the same number cannot simply call in again. Every other escalation is
+    // a call that could not happen, and ends as escalated.
+    if (category === 'not_engaging') {
+      session.endedEarly = { reason: 'not_engaging', detail: reason };
+      session.transcript?.record('interview.ended_early', { reason: 'not_engaging', detail: reason, questionsAsked: session.questionsAsked });
+      session.finish(TERMINAL.COMPLETED);
+    } else {
+      session.finish(TERMINAL.ESCALATED);
+    }
     return {
       say_exactly: escalationLine(category),
       ended: true

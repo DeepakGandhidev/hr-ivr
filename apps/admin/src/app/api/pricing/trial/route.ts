@@ -6,7 +6,12 @@ import { saveTrialDraft } from "@/lib/pricing-admin";
 
 export const runtime = "nodejs";
 
-const schema = z.object({ minutes: z.number().int(), days: z.number().int() });
+const schema = z.object({
+  minutes: z.number().int(),
+  days: z.number().int(),
+  screenings: z.number().int().optional(),
+  jobLimit: z.number().int().optional(),
+});
 
 export async function POST(request: NextRequest) {
   return handle(request, async () => {

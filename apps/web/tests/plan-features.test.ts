@@ -28,6 +28,13 @@ import { POST as mailboxPOST } from "@/app/api/[tenant]/email-connections/route"
 
 // Route handlers run against a fake tenant and transaction.
 const state: { ctx: any; tx: any } = { ctx: null, tx: null };
+// The invite's login and email (lib/team-invite.ts) need the auth service
+// and a database; these tests are about the plan limit in front of them.
+vi.mock("@/lib/team-invite", () => ({
+  sendTeamInvite: async () => ({ sent: true }),
+  pendingMembers: async () => new Set<string>(),
+}));
+
 vi.mock("@/lib/authz", () => ({
   withTenantAuth: async (_slug: string, _action: unknown, fn: (ctx: unknown, tx: unknown) => unknown) => fn(state.ctx, state.tx),
 }));

@@ -72,8 +72,8 @@ export default async function PlansPage() {
         draft: board.packDrafts.find((d) => d.replacesId === p.id) ?? null,
       }))}
       newPacks={board.packDrafts.filter((d) => !d.replacesId)}
-      trial={board.trial ? { minutes: board.trial.minutes, days: board.trial.days } : { minutes: 50, days: 15 }}
-      trialDraft={board.trialDraft ? { minutes: board.trialDraft.minutes, days: board.trialDraft.days } : null}
+      trial={board.trial ? { minutes: board.trial.minutes, days: board.trial.days, screenings: board.trial.screenings, jobLimit: board.trial.jobLimit } : { minutes: 75, days: 15, screenings: 50, jobLimit: 1 }}
+      trialDraft={board.trialDraft ? { minutes: board.trialDraft.minutes, days: board.trialDraft.days, screenings: board.trialDraft.screenings, jobLimit: board.trialDraft.jobLimit } : null}
     />
   );
 }

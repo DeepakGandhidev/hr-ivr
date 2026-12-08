@@ -115,6 +115,17 @@ export async function generateLink(params: {
   return { hashedToken: String(hashed), userId: userId ? String(userId) : null };
 }
 
+/** One login, as the auth service holds it (null when it no longer exists). */
+export async function gotrueUser(id: string): Promise<{ id: string; email: string; last_sign_in_at: string | null } | null> {
+  try {
+    const res = await gotrue<Record<string, any>>(`/admin/users/${encodeURIComponent(id)}`);
+    return { id: String(res.id), email: String(res.email ?? ""), last_sign_in_at: res.last_sign_in_at ?? null };
+  } catch (err) {
+    if (err instanceof GoTrueError && err.status === 404) return null;
+    throw err;
+  }
+}
+
 /** A confirmed user with this password, for when GoTrue confirms sign-ups by itself. */
 export async function createConfirmedUser(email: string, password: string, data: Record<string, unknown>): Promise<string> {
   const res = await gotrue<Record<string, any>>("/admin/users", {

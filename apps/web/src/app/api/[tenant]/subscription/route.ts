@@ -4,7 +4,7 @@ import { Action } from "@pratibha/shared";
 import { withTenantAuth } from "@/lib/authz";
 import { handleApi } from "@/lib/api-errors";
 import { planView, subscriptionOverview, topUpPacks } from "@/lib/subscription";
-import { currentPlans, trialAllowance } from "@/lib/pricing";
+import { currentPlans, currentTrial, trialAllowance } from "@/lib/pricing";
 import { paymentProvider } from "@/lib/payments";
 import { cashfreeConfig } from "@/lib/cashfree";
 import { mandateTermsFor, syncMandate } from "@/lib/autopay";
@@ -130,6 +130,9 @@ export async function GET(
           ctx.tenant.status === "trial"
             ? { ...trialAllowance(ctx.tenant.trial), endsAt: ctx.tenant.trialEndsAt }
             : null,
+        // What the free plan is, for everyone else: shown greyed out beside
+        // the paid plans, so the full line-up is always on the page.
+        freePlanOffer: trialAllowance(ctx.tenant.trial ?? (await currentTrial())),
         // The plan's month is above the UPI/card AutoPay limit, so AutoPay
         // here means the bank account (eNACH).
         autopayBankOnly: Boolean(mandateTermsFor(ctx.tenant.plan.priceInr).paymentMethods),

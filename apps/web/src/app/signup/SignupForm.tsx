@@ -5,7 +5,8 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import AuthShell from "@/components/AuthShell";
 import { NavIcon } from "@/components/NavIcons";
-import { useCopy } from "@/lib/copy-client";
+import { track } from "@/lib/gtm";
+import { useCopy, useRichCopy } from "@/lib/copy-client";
 
 /** Mirrors the slug rules the API enforces, so the field cannot produce one it rejects. */
 function slugify(value: string) {
@@ -16,9 +17,10 @@ function slugify(value: string) {
     .slice(0, 40);
 }
 
-export default function SignupForm({ passwordMinLength }: { passwordMinLength: number }) {
+export default function SignupForm({ passwordMinLength, freeDays = 15 }: { passwordMinLength: number; freeDays?: number }) {
   const router = useRouter();
   const t = useCopy();
+  const rich = useRichCopy();
   const [companyName, setCompanyName] = useState("");
   const [slug, setSlug] = useState("");
   const [slugTouched, setSlugTouched] = useState(false);
@@ -66,6 +68,10 @@ export default function SignupForm({ passwordMinLength }: { passwordMinLength: n
         setError(data.message || t("copy.auth.signup.error_failed"));
         return;
       }
+
+      // GTM: the workspace exists (on the free plan) whether or not the email
+      // confirmation is still to come.
+      track("sign_up", { method: "free_trial" });
 
       // The address still has to be confirmed: the emailed link signs them in
       // and lands on the workspace, so there is nowhere to send them yet.
@@ -152,6 +158,11 @@ export default function SignupForm({ passwordMinLength }: { passwordMinLength: n
         <h1>{t("copy.auth.signup.title")}</h1>
         <p>{t("copy.auth.signup.subtitle")}</p>
       </header>
+
+      <div className="au-note is-info">
+        <NavIcon name="check" size={15} />
+        <span>{rich("copy.auth.signup.free_plan", { days: freeDays })}</span>
+      </div>
 
       <form onSubmit={handleSubmit} className="au-form">
         {error && (

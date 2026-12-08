@@ -340,36 +340,50 @@ function packFields(p: TopupPack) {
 // Trial draft
 // ---------------------------------------------------------------------------
 
-export async function saveTrialDraft(admin: AdminUser, input: { minutes: number; days: number }) {
+/**
+ * The free plan (stored as the trial): how long it lasts and its allowances.
+ * Screenings and roles are optional so an older caller that sends only
+ * minutes and days keeps the live values for them.
+ */
+export async function saveTrialDraft(
+  admin: AdminUser,
+  input: { minutes: number; days: number; screenings?: number; jobLimit?: number }
+) {
   const whole = (n: number) => Number.isInteger(n) && n > 0;
-  if (!whole(input.minutes)) throw badRequest("Trial minutes must be a whole number above zero.");
-  if (!whole(input.days) || input.days > 90) throw badRequest("A trial lasts between 1 and 90 days.");
+  if (!whole(input.minutes)) throw badRequest("Free plan minutes must be a whole number above zero.");
+  if (!whole(input.days) || input.days > 90) throw badRequest("The free plan lasts between 1 and 90 days.");
+  if (input.screenings !== undefined && !whole(input.screenings)) throw badRequest("Free plan CV screenings must be a whole number above zero.");
+  if (input.jobLimit !== undefined && !whole(input.jobLimit)) throw badRequest("The free plan needs at least one role.");
   return db.$transaction(async (tx) => {
     const live = await currentTrial(tx);
+    const next = {
+      minutes: input.minutes,
+      days: input.days,
+      screenings: input.screenings ?? live?.screenings ?? 25,
+      jobLimit: input.jobLimit ?? live?.jobLimit ?? 1,
+    };
     await tx.trialConfig.deleteMany({ where: { status: "draft" } });
-    if (live && live.minutes === input.minutes && live.days === input.days) {
-      return { message: "The trial matches what is live; no draft kept." };
+    if (
+      live &&
+      live.minutes === next.minutes &&
+      live.days === next.days &&
+      live.screenings === next.screenings &&
+      live.jobLimit === next.jobLimit
+    ) {
+      return { message: "The free plan matches what is live; no draft kept." };
     }
-    await tx.trialConfig.create({
-      data: {
-        minutes: input.minutes,
-        days: input.days,
-        screenings: live?.screenings ?? 25,
-        jobLimit: live?.jobLimit ?? 1,
-        status: "draft",
-      },
-    });
+    await tx.trialConfig.create({ data: { ...next, status: "draft" } });
     await recordActivity(
       {
         actor: admin,
         action: "pricing.draft_edited",
-        summary: `${admin.name} edited the trial draft: ${input.minutes} minutes, ${input.days} days`,
-        before: live ? { minutes: live.minutes, days: live.days } : null,
-        after: input,
+        summary: `${admin.name} edited the free plan draft: ${next.days} days, ${next.minutes} minutes, ${next.screenings} screenings, ${next.jobLimit} ${next.jobLimit === 1 ? "role" : "roles"}`,
+        before: live ? { minutes: live.minutes, days: live.days, screenings: live.screenings, jobLimit: live.jobLimit } : null,
+        after: next,
       },
       tx
     );
-    return { message: "Trial saved as a draft." };
+    return { message: "Free plan saved as a draft." };
   });
 }
 
@@ -433,8 +447,8 @@ export async function publishPricing(admin: AdminUser, opts: PublishOptions = {}
         const liveTrial = await currentTrial(tx);
         await tx.trialConfig.update({ where: { id: trialDraft.id }, data: { status: "published", publishedBy: admin.id, publishedAt: now } });
         before.trial = liveTrial ? { minutes: liveTrial.minutes, days: liveTrial.days } : null;
-        after.trial = { minutes: trialDraft.minutes, days: trialDraft.days };
-        summary.push(`trial ${trialDraft.minutes} minutes, ${trialDraft.days} days`);
+        after.trial = { minutes: trialDraft.minutes, days: trialDraft.days, screenings: trialDraft.screenings, jobLimit: trialDraft.jobLimit };
+        summary.push(`free plan ${trialDraft.days} days, ${trialDraft.minutes} minutes, ${trialDraft.screenings} screenings, ${trialDraft.jobLimit} roles`);
       }
 
       if (!summary.length) throw conflict("There is nothing to publish. Edit a plan, pack or the trial first.");

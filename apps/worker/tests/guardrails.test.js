@@ -281,6 +281,44 @@ describe('8.6 escalation wording is fixed, not generated', () => {
   });
 });
 
+// A candidate answering with nonsense, jokes or abuse after being steered back
+// once: she says goodbye and ends the call instead of asking more questions.
+describe('a candidate who is not taking the interview seriously', () => {
+  it('ends the call politely, as a finished interview so the report is written', async () => {
+    const { tools, session } = harness();
+    session.state = STATES.SCREEN;
+    const result = await tools.execute('escalate', { category: 'not_engaging', reason: 'answered with jokes twice' }, session);
+
+    expect(result.say_exactly).toMatch(/thank you/i);
+    expect(result.say_exactly).toMatch(/bye/i);
+    expect(result.say_exactly).not.toMatch(/call you back|someone will call|we'?ll ring/i);
+    expect(result.ended).toBe(true);
+    expect(session.outcome).toBe(TERMINAL.COMPLETED);
+    expect(session.endedEarly).toEqual({ reason: 'not_engaging', detail: 'answered with jokes twice' });
+  });
+
+  it('is offered while she is asking the questions', () => {
+    const { tools } = harness();
+    const escalate = tools.definitionsFor(STATES.SCREEN).find((t) => t.name === 'escalate');
+    expect(escalate.input_schema.properties.category.enum).toContain('not_engaging');
+  });
+
+  it('tells her to steer back once first, and never to end for a weak or nervous answer', () => {
+    const { tools } = harness();
+    const description = tools.definitionsFor(STATES.SCREEN).find((t) => t.name === 'escalate').description;
+    expect(description).toMatch(/not_engaging/);
+    expect(description).toMatch(/steered them back to the question once/);
+    expect(description).toMatch(/never end the call for that/);
+  });
+
+  it('leaves every other escalation as escalated', async () => {
+    const { tools, session } = harness();
+    session.state = STATES.SCREEN;
+    await tools.execute('escalate', { category: 'hostile_or_distressed', reason: 'shouting' }, session);
+    expect(session.outcome).toBe(TERMINAL.ESCALATED);
+  });
+});
+
 // 3.4 / 3.5 / 10 - no unsupported score reaches the database, and nothing here rejects.
 describe('3.5 scores must cite verifiable evidence', () => {
   let analyst; let saveReport; let session;

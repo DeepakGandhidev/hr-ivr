@@ -9,12 +9,23 @@ interface TeamMember {
   email: string;
   name?: string | null;
   role: string;
+  /** Invited but has not signed in yet. */
+  invitePending?: boolean;
 }
 
 const ROLE_ORDER = ["owner", "admin", "reviewer", "viewer"] as const;
 const ROLE_LABEL: Record<string, string> = { owner: "Owner", admin: "Admin", reviewer: "Reviewer", viewer: "Viewer" };
 
 const roleLabel = (role: string) => ROLE_LABEL[role] ?? role;
+
+/** What happened to the WhatsApp copy of an invite, as a sentence to append. */
+function whatsappNote(wa?: { status: string; error?: string }): string {
+  if (!wa) return "";
+  if (wa.status === "sent") return " Also sent on WhatsApp.";
+  if (wa.status === "waiting_approval") return " WhatsApp: the invite message is waiting for Meta's approval (usually under a day); until then invites go by email only.";
+  if (wa.status === "off") return ` WhatsApp not sent: ${wa.error ?? "switched off"}.`;
+  return ` WhatsApp not sent: ${wa.error ?? "unknown error"}.`;
+}
 const roleRank = (role: string) => {
   const i = (ROLE_ORDER as readonly string[]).indexOf(role);
   return i === -1 ? ROLE_ORDER.length : i;
@@ -34,9 +45,11 @@ export default function TeamPage({ params }: { params: { tenant: string } }) {
   const [members, setMembers] = useState<TeamMember[]>([]);
   const [email, setEmail] = useState("");
   const [role, setRole] = useState("viewer");
+  const [phone, setPhone] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const [resending, setResending] = useState<string | null>(null);
 
   useEffect(() => {
     fetch(`/api/${tenant}/team`, { cache: "no-store" })
@@ -53,7 +66,7 @@ export default function TeamPage({ params }: { params: { tenant: string } }) {
     const res = await fetch(`/api/${tenant}/team`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email, role }),
+      body: JSON.stringify({ email, role, phone: phone.trim() || null }),
     });
     const data = await res.json().catch(() => ({}));
     setLoading(false);
@@ -61,10 +74,35 @@ export default function TeamPage({ params }: { params: { tenant: string } }) {
       setError(data.message || "Failed to invite user");
       return;
     }
-    setMessage("Invitation sent");
+    const wa = whatsappNote(data.invite?.whatsapp);
+    // The member is added either way; say plainly whether the email went.
+    if (data.invite?.sent === false) {
+      setError(`${email} was added, but the invitation email could not be sent: ${data.invite.error ?? "unknown error"}. Use "Send again" once email is working.${wa}`);
+    } else {
+      setMessage(`Invitation sent to ${email}. They set a password from the email and join with this role.${wa}`);
+    }
     setEmail("");
+    setPhone("");
     setRole("viewer");
     setMembers((prev) => [...prev, data.user ?? { id: email, email, role }]);
+  }
+
+  async function resend(member: TeamMember) {
+    setResending(member.id);
+    setError(null);
+    setMessage(null);
+    const res = await fetch(`/api/${tenant}/team/${member.id}/invite`, { method: "POST" });
+    const data = await res.json().catch(() => ({}));
+    setResending(null);
+    if (!res.ok) {
+      setError(data.message || "Could not send the invitation");
+      return;
+    }
+    if (data.invite?.sent === false) {
+      setError(`The invitation email to ${member.email} could not be sent: ${data.invite.error ?? "unknown error"}.${whatsappNote(data.invite?.whatsapp)}`);
+      return;
+    }
+    setMessage(`Invitation sent again to ${member.email}.${whatsappNote(data.invite?.whatsapp)}`);
   }
 
   // Owners first, then admins, reviewers, viewers; the API order within a role.
@@ -131,6 +169,20 @@ export default function TeamPage({ params }: { params: { tenant: string } }) {
                   <div className="tm-row-text">
                     {member.name && <b>{member.name}</b>}
                     <span>{member.email}</span>
+                    {member.invitePending && (
+                      <span style={{ fontSize: 12, color: "var(--text-muted)" }}>
+                        Invited · not joined yet ·{" "}
+                        <button
+                          type="button"
+                          className="link-button"
+                          style={{ background: "none", border: 0, padding: 0, color: "var(--accent)", fontWeight: 600, cursor: "pointer", fontSize: 12 }}
+                          disabled={resending === member.id}
+                          onClick={() => resend(member)}
+                        >
+                          {resending === member.id ? "Sending…" : "Send again"}
+                        </button>
+                      </span>
+                    )}
                   </div>
                   <span className="tm-pill" data-role={member.role}>
                     <i aria-hidden />
@@ -154,6 +206,18 @@ export default function TeamPage({ params }: { params: { tenant: string } }) {
                 onChange={(e) => setEmail(e.target.value)}
                 required
                 placeholder="teammate@company.com"
+              />
+            </div>
+            <div className="tm-field">
+              <label htmlFor="invite-phone">WhatsApp number <span style={{ fontWeight: 400, color: "var(--text-muted)" }}>(optional)</span></label>
+              <input
+                id="invite-phone"
+                type="tel"
+                inputMode="tel"
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                placeholder="98765 43210"
+                autoComplete="off"
               />
             </div>
             <div className="tm-field">
@@ -181,7 +245,7 @@ export default function TeamPage({ params }: { params: { tenant: string } }) {
               {loading ? "Inviting..." : "Invite"}
             </button>
           </form>
-          <p className="tm-invite-note">They sign up with this email and arrive in the workspace with this role.</p>
+          <p className="tm-invite-note">They get an email (and a WhatsApp message, if you add their number) to set a password, and arrive in this workspace with this role.</p>
           <ul className="tm-role-guide" aria-label="What each role can do">
             <li data-role="admin">
               <i aria-hidden />

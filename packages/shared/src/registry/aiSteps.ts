@@ -376,7 +376,7 @@ export const AI_STEP_SETTINGS: SettingDef[] = [
     'tool.escalate',
     S_TOOLS,
     'escalate',
-    'Flag this call for a human on the team and end it politely. Use when the candidate asks to speak to a person, becomes hostile or distressed, or the line is too poor to continue. A human will follow up by email - you must never promise a call back.',
+    'Flag this call for a human on the team and end it politely. Use when the candidate asks to speak to a person, becomes hostile or distressed, or the line is too poor to continue. Also use it, with category not_engaging, when the candidate is not taking the interview seriously: if you have already steered them back to the question once and they again answer with nonsense, jokes, abuse, or talk that has nothing to do with the question, do not ask more questions - end the call. A short, nervous, weak or wrong answer is still a real answer: never end the call for that. A human will follow up by email - you must never promise a call back.',
     TOOL,
     1000
   ),

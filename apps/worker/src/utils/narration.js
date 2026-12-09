@@ -33,6 +33,15 @@ const META = [
   /\band (say|mention) (that )?the call (takes|will take|is)\b/i,
   /\b(recorded|record) (the )?(time|recording) consent\b/i,
   /\b(system prompt|stage guidance|current stage)\b/i,
+  // From a live call on 9 Dec: planning the goodbye out loud.
+  /^\s*(this|that) is (a|the) natural (end|close|stopping point|place to stop)\b/i,
+  /^\s*I should (close|end the call|wrap up|just say|now say|say goodbye|thank them)\b/i,
+  /^\s*let me (re-?read|recap what|review (the|my)|check if there'?s anything)\b/i,
+  /\bthe candidate\b/i,
+  /\bthe screening is (complete|done|finished|over)\b/i,
+  /\b(practical|screening) questions are (done|complete|finished)\b/i,
+  /\bthey had no questions\b/i,
+  /\bhear-?back timeline\b/i,
   // A line introduced to be said: 'Let me ask in Hindi: "..."'.
   /^\s*(let me|i'll|i will|i should|i can|now i'll|so i'll)\b[^"“]{0,80}:\s*["“]/i,
 ];

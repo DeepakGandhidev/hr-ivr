@@ -281,6 +281,95 @@ describe('8.6 escalation wording is fixed, not generated', () => {
   });
 });
 
+// Live call, 9 Dec (kimi-k2.6): the model never called the consent tools, so
+// the whole interview ran at CONSENT_TIME, recording consent was never asked
+// and the finished interview was saved as dropped. The candidate's own yes now
+// moves the call on, and a goodbye during the questions ends it.
+describe('the consent steps move on the candidate\'s words', () => {
+  async function atTimeConsent() {
+    const { tools, session } = await upToConsent();
+    // upToConsent stops after time consent; step back to the question before it.
+    session.state = STATES.CONSENT_TIME;
+    session.language = 'hi';
+    return { tools, session };
+  }
+
+  it('records "bilkul theek hai" as time consent and asks to record, word for word', async () => {
+    const { ScreeningAgent } = await import('../src/lib/screening.js');
+    const { tools, session } = await atTimeConsent();
+    const agent = new ScreeningAgent(config, logger, tools);
+    const stream = vi.fn();
+    agent.anthropic = { messages: { stream } };
+    session.history.push({ role: 'assistant', content: 'क्या अभी बात करना ठीक है?' }, { role: 'user', content: 'Hmm, bilkul theek hai.' });
+
+    const said = [];
+    await agent.runTurn(session, async (text) => { said.push(text); return text; });
+
+    expect(stream).not.toHaveBeenCalled();
+    expect(session.state).toBe(STATES.CONSENT_RECORDING);
+    expect(said.join(' ')).toMatch(/रिकॉर्ड/);
+  });
+
+  it('takes a yes to recording into the questions, and counts the first one', async () => {
+    const { ScreeningAgent } = await import('../src/lib/screening.js');
+    const { tools, session } = await atTimeConsent();
+    session.state = STATES.CONSENT_RECORDING;
+    const agent = new ScreeningAgent(config, logger, tools);
+    agent.anthropic = { messages: { stream: () => fakeStream({ content: [{ type: 'text', text: 'Tell me about a deal you negotiated?' }], stop_reason: 'end_turn' }) } };
+    session.history.push({ role: 'user', content: 'haan ji' });
+
+    await agent.runTurn(session, async (text) => text);
+
+    expect(session.recordingConsent).toBe('granted');
+    expect(session.state).toBe(STATES.SCREEN);
+    expect(session.questionsAsked).toBe(1);
+  });
+
+  it('leaves an unclear answer to the model', async () => {
+    const { ScreeningAgent } = await import('../src/lib/screening.js');
+    const { tools, session } = await atTimeConsent();
+    const agent = new ScreeningAgent(config, logger, tools);
+    const stream = vi.fn(() => fakeStream({ content: [{ type: 'text', text: 'This is a screening call for the role.' }], stop_reason: 'end_turn' }));
+    agent.anthropic = { messages: { stream } };
+    session.history.push({ role: 'user', content: 'What is this call about?' });
+
+    await agent.runTurn(session, async (text) => text);
+
+    expect(stream).toHaveBeenCalled();
+    expect(session.state).toBe(STATES.CONSENT_TIME);
+  });
+
+  it('ends the call on a goodbye during the questions, as a finished interview', async () => {
+    const { ScreeningAgent } = await import('../src/lib/screening.js');
+    const { tools, session } = await atTimeConsent();
+    session.state = STATES.SCREEN;
+    session.questionsAsked = 6;
+    const agent = new ScreeningAgent(config, logger, tools);
+    agent.anthropic = { messages: { stream: () => fakeStream({ content: [{ type: 'text', text: 'शुभकामनाएं, गुरांश। अलविदा।' }], stop_reason: 'end_turn' }) } };
+    session.history.push({ role: 'user', content: 'No, that is all. Thank you.' });
+
+    await agent.runTurn(session, async (text) => text);
+
+    expect(session.screeningFinished).toBe(true);
+    expect(session.outcome).toBe(TERMINAL.COMPLETED);
+  });
+
+  it('does not end on a thank-you that asks the next question', async () => {
+    const { ScreeningAgent } = await import('../src/lib/screening.js');
+    const { tools, session } = await atTimeConsent();
+    session.state = STATES.SCREEN;
+    session.questionsAsked = 2;
+    const agent = new ScreeningAgent(config, logger, tools);
+    agent.anthropic = { messages: { stream: () => fakeStream({ content: [{ type: 'text', text: 'Thank you for your time so far. What is your notice period?' }], stop_reason: 'end_turn' }) } };
+    session.history.push({ role: 'user', content: 'We hit our targets every month.' });
+
+    await agent.runTurn(session, async (text) => text);
+
+    expect(session.ended).toBeFalsy();
+    expect(session.state).toBe(STATES.SCREEN);
+  });
+});
+
 // A candidate answering with nonsense, jokes or abuse after being steered back
 // once: she says goodbye and ends the call instead of asking more questions.
 describe('a candidate who is not taking the interview seriously', () => {

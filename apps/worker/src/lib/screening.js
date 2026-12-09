@@ -4,6 +4,7 @@ import { STATES, TERMINAL } from './states.js';
 import { samplingFor, thinkingFor } from './sampling.js';
 import { splitSentences, takeSentences } from '../utils/speech.js';
 import { NARRATION_GUARD, narrationFilter } from '../utils/narration.js';
+import { isAffirmative, isNegative } from '../utils/consent.js';
 import { cvList } from './cv.js';
 import { assembleInterviewPrompt, interviewOptionsFrom } from '@pratibha/shared';
 import { liveAnthropicClient } from './anthropicClient.js';
@@ -292,7 +293,47 @@ TOOLS AVAILABLE TO YOU RIGHT NOW: ${this.tools.definitionsFor(session.state).map
    * `speak` queues internally, so handing a sentence over never blocks reading
    * the next token off the wire.
    */
+  /**
+   * The two consent steps, moved on by the candidate's own words.
+   *
+   * Some models (kimi-k2.6, live) answer "is now a good time?" with the first
+   * interview question instead of calling record_time_consent, so the call
+   * never leaves CONSENT_TIME: recording consent is never asked, no question
+   * is counted, and the finished interview is saved as dropped with no report.
+   * So a clear yes there is recorded here, and the recording question is asked
+   * word for word; a clear yes or no to that starts the questions. Anything
+   * unclear is still the model's to handle, tools and all.
+   *
+   * Returns true when it has spoken for this turn.
+   */
+  async advanceConsent(session, speak) {
+    const last = session.history[session.history.length - 1];
+    if (!last || last.role !== 'user' || typeof last.content !== 'string') return false;
+    const said = last.content;
+
+    if (session.state === STATES.CONSENT_TIME && isAffirmative(said)) {
+      await this.tools.execute('record_time_consent', { proceed: true }, session);
+      session.transcript?.record('consent.auto', { step: 'time', said: said.slice(0, 120) });
+      const lang = session.language === 'hi' ? 'hi' : session.language && session.language !== 'en' ? 'hinglish' : 'en';
+      const question = settingText(
+        `scripts.recording_question_${lang}`,
+        'Thank you. Before we begin, may I record this call so the hiring team can review your answers? Please say yes or no.'
+      );
+      const spoken = await speak(question);
+      session.history.push({ role: 'assistant', content: spoken || question });
+      return true;
+    }
+
+    if (session.state === STATES.CONSENT_RECORDING && (isAffirmative(said) || isNegative(said))) {
+      const granted = isAffirmative(said);
+      await this.tools.execute('record_recording_consent', { granted }, session);
+      session.transcript?.record('consent.auto', { step: 'recording', granted, said: said.slice(0, 120) });
+    }
+    return false;
+  }
+
   async runTurn(session, speak, { depth = 0, spokenSoFar = false, signal } = {}) {
+    if (depth === 0 && (await this.advanceConsent(session, speak))) return;
     const state = session.state;
     const tools = this.tools.definitionsFor(state);
 
@@ -426,6 +467,28 @@ TOOLS AVAILABLE TO YOU RIGHT NOW: ${this.tools.definitionsFor(session.state).map
     // failed call. Ending here is safe because CANDIDATE_QA is only reached
     // after finish_screening: the questions are already done, so the worst case
     // is ending a beat early rather than cutting the screening short.
+    // The same, earlier in the call: she said goodbye without the tools that
+    // get there (finish_screening, end_call), which left the candidate on a
+    // line that would not hang up. Only a goodbye that asks nothing counts, so
+    // "thanks for your time so far - next, tell me...?" carries on.
+    const farewellOnly = !toolUse && spoke && response.stop_reason === 'end_turn' &&
+      isClosingRemark(reply) && !/[?？]/.test(reply);
+    if (farewellOnly && session.state === STATES.SCREEN && session.questionsAsked > 0) {
+      session.screeningFinished = true;
+      session.transcript?.record('interview.auto_close', {
+        reason: 'farewell_during_screening',
+        questionsAsked: session.questionsAsked,
+      });
+      this.logger.info({ sessionId: session.id, questions: session.questionsAsked }, 'Closing the call on a spoken farewell during screening');
+      session.finish(TERMINAL.COMPLETED);
+      return;
+    }
+    if (farewellOnly && (session.state === STATES.CONSENT_TIME || session.state === STATES.CONSENT_RECORDING)) {
+      session.transcript?.record('interview.auto_close', { reason: 'farewell_before_questions', state: session.state });
+      session.finish(TERMINAL.ABANDONED);
+      return;
+    }
+
     if (!toolUse && spoke && session.state === STATES.CANDIDATE_QA &&
         response.stop_reason === 'end_turn' && isClosingRemark(reply)) {
       session.transcript?.record('interview.auto_close', {

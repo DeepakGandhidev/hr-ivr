@@ -40,6 +40,18 @@ describe('narration filter', () => {
     expect(run(pieces)).toEqual(['Okay.', 'We will continue in English.']);
   });
 
+  it('drops planning the goodbye out loud (live call, 9 Dec)', () => {
+    const turn = [
+      'This is a natural end to the conversation.',
+      'I should close warmly and end the call.',
+      "Let me check if there's anything else needed - the screening is complete, practical questions are done, they had no questions, I gave the hear-back timeline, and I thanked them.",
+      'I should just say a brief warm closing and end the call.',
+      'Let me re-read...',
+      'शुभकामनाएं, गुरांश। अलविदा।',
+    ];
+    expect(run(turn)).toEqual(['शुभकामनाएं, गुरांश। अलविदा।']);
+  });
+
   it('leaves ordinary interview speech alone', () => {
     const lines = [
       'Thanks, Deepak. Could you tell me about your last role?',
@@ -53,6 +65,9 @@ describe('narration filter', () => {
       'This is the final stage of the interview.',
       'ठीक है, हम हिंदी में बात करेंगे। यह कॉल लगभग 10 मिनट की होगी। क्या अभी आपके पास समय है?',
       'Main Hindi mein baat karungi.',
+      'Let me check that I have this right: you can join in February?',
+      'That is a good place to stop the first part.',
+      'I should mention that the call is recorded.',
     ];
     for (const line of lines) expect(isNarration(line), line).toBe(false);
     expect(run(lines)).toEqual(lines);

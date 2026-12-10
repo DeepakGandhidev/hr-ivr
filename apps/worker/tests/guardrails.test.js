@@ -354,6 +354,35 @@ describe('the consent steps move on the candidate\'s words', () => {
     expect(session.outcome).toBe(TERMINAL.COMPLETED);
   });
 
+  it('does not hang up on the invitation to ask questions (live demo call, 10 Dec)', async () => {
+    const { ScreeningAgent } = await import('../src/lib/screening.js');
+    const { tools, session } = await atTimeConsent();
+    session.state = STATES.CANDIDATE_QA;
+    session.questionsAsked = 14;
+    const agent = new ScreeningAgent(config, logger, tools);
+    agent.anthropic = { messages: { stream: () => fakeStream({ content: [{ type: 'text', text: 'That is everything from my side. Do you have any questions about the role or the company?' }], stop_reason: 'end_turn' }) } };
+    session.history.push({ role: 'user', content: 'No that is all thank you.' });
+
+    await agent.runTurn(session, async (text) => text);
+
+    expect(session.ended).toBeFalsy();
+    expect(session.state).toBe(STATES.CANDIDATE_QA);
+  });
+
+  it('still hangs up on a real goodbye after the candidate has no questions', async () => {
+    const { ScreeningAgent } = await import('../src/lib/screening.js');
+    const { tools, session } = await atTimeConsent();
+    session.state = STATES.CANDIDATE_QA;
+    session.questionsAsked = 14;
+    const agent = new ScreeningAgent(config, logger, tools);
+    agent.anthropic = { messages: { stream: () => fakeStream({ content: [{ type: 'text', text: 'Thank you for your time today. Have a great day!' }], stop_reason: 'end_turn' }) } };
+    session.history.push({ role: 'user', content: 'No questions, thanks.' });
+
+    await agent.runTurn(session, async (text) => text);
+
+    expect(session.ended).toBe(true);
+  });
+
   it('does not end on a thank-you that asks the next question', async () => {
     const { ScreeningAgent } = await import('../src/lib/screening.js');
     const { tools, session } = await atTimeConsent();

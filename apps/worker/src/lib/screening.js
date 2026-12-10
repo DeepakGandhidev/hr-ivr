@@ -489,8 +489,11 @@ TOOLS AVAILABLE TO YOU RIGHT NOW: ${this.tools.definitionsFor(session.state).map
       return;
     }
 
+    // Never on a reply that asks something: "That is everything from my side.
+    // Do you have any questions?" is the invitation, not the goodbye (a live
+    // demo call on 10 Dec hung up on it).
     if (!toolUse && spoke && session.state === STATES.CANDIDATE_QA &&
-        response.stop_reason === 'end_turn' && isClosingRemark(reply)) {
+        response.stop_reason === 'end_turn' && isClosingRemark(reply) && !/[?？]/.test(reply)) {
       session.transcript?.record('interview.auto_close', {
         reason: 'farewell_without_end_call',
         questionsAsked: session.questionsAsked,

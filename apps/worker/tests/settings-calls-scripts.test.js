@@ -103,8 +103,13 @@ describe('goodbye phrases', () => {
     for (const phrase of defaults) {
       expect(isClosingRemark(`Okay. ${phrase[0].toUpperCase()}${phrase.slice(1)}!`), phrase).toBe(true);
     }
-    for (const line of ["That's all from my side.", 'That’s all for now', 'That is everything from my side', 'Have a great evening', 'Have a good one']) {
+    for (const line of ['That’s all for now', 'That is all for now', 'Have a great evening', 'Have a good one']) {
       expect(isClosingRemark(line), line).toBe(true);
+    }
+    // What she says just BEFORE inviting the candidate's questions: never a
+    // goodbye (a live demo call hung up on it, 10 Dec).
+    for (const line of ["That's all from my side.", 'That is everything from my side.']) {
+      expect(isClosingRemark(line), line).toBe(false);
     }
     expect(isClosingRemark('Could you tell me about your last role?')).toBe(false);
   });
@@ -112,8 +117,8 @@ describe('goodbye phrases', () => {
   it('builds a matcher from the default list that hears each phrase in any case, spacing or apostrophe', () => {
     const matcher = closingMatcher(defaults);
     for (const phrase of defaults) expect(matcher.test(phrase.toUpperCase()), phrase).toBe(true);
-    expect(matcher.test("That's all from my side")).toBe(true);
-    expect(matcher.test('That’s all from my side')).toBe(true);
+    expect(matcher.test("That's all for now")).toBe(true);
+    expect(matcher.test('That’s all for now')).toBe(true);
     expect(matcher.test('That is all for now')).toBe(true);
     expect(matcher.test('Thank   you for\nyour time')).toBe(true);
     expect(matcher.test('Tell me about your time at Infosys')).toBe(false);

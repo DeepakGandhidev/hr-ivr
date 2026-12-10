@@ -77,7 +77,9 @@ export class PlivoStream extends EventEmitter {
         break;
 
       case 'playedStream':
-        this.#onPlayed(message.playedStream?.checkpointId);
+        // Plivo echoes the checkpoint's `name` at the top level. (The nested
+        // form is kept for the tests and any older relay.)
+        this.#onPlayed(message.name ?? message.playedStream?.name ?? message.playedStream?.checkpointId);
         break;
 
       case 'clearedAudio':
@@ -111,6 +113,43 @@ export class PlivoStream extends EventEmitter {
     return true;
   }
 
+  /**
+   * Mark the end of a segment. Plivo's wire format is
+   * {event, streamId, name}; it answers with playedStream {name} once playback
+   * passes it. The format used before ({checkpoint: {id}}) was never
+   * acknowledged, so nothing ever counted as heard and every barge-in wiped
+   * her last turn from the history: she then asked the same question again.
+   */
+  #checkpoint(id) {
+    this.#send({ event: 'checkpoint', streamId: this.streamId, name: id });
+  }
+
+  /**
+   * Where playback will be when everything sent so far has played: audio is
+   * played in order at 8 bytes a millisecond, starting no earlier than it is
+   * sent.
+   */
+  #advancePlayhead(bytes) {
+    const now = Date.now();
+    this.playhead = Math.max(this.playhead ?? 0, now) + Math.round(bytes / 8);
+    return this.playhead;
+  }
+
+  /**
+   * The backstop for a missing acknowledgement: a segment whose audio ended
+   * more than `marginMs` ago by the clock has been heard, ack or not. Without
+   * it one lost ack leaves every later sentence "unheard" for the rest of the
+   * call.
+   */
+  #settleByClock(marginMs) {
+    const now = Date.now();
+    while (this.pending.length && this.pending[0].endsAt && this.pending[0].endsAt + marginMs <= now) {
+      const segment = this.pending.shift();
+      this.played.push(segment.text);
+      this.emit('played', segment);
+    }
+  }
+
   /** One playAudio frame. Both playback paths go through here so they cannot drift. */
   #sendAudio(audio) {
     return this.#send({
@@ -141,8 +180,9 @@ export class PlivoStream extends EventEmitter {
     }
 
     const id = uuidv4();
-    this.pending.push({ id, text, durationMs: Math.round(audio.length / 8) });
-    this.#send({ event: 'checkpoint', checkpoint: { id } });
+    const endsAt = this.#advancePlayhead(audio.length);
+    this.pending.push({ id, text, durationMs: Math.round(audio.length / 8), endsAt });
+    this.#checkpoint(id);
     return id;
   }
 
@@ -184,6 +224,7 @@ export class PlivoStream extends EventEmitter {
         // Kept current rather than set at the end, so `queuedMs` is honest
         // about audio already in flight while the sentence is still arriving.
         segment.durationMs = Math.round(queued / 8);
+        segment.endsAt = this.#advancePlayhead(take);
       }
     };
 
@@ -208,7 +249,7 @@ export class PlivoStream extends EventEmitter {
       return null;
     }
 
-    this.#send({ event: 'checkpoint', checkpoint: { id: segment.id } });
+    this.#checkpoint(segment.id);
     return segment.id;
   }
 
@@ -217,15 +258,20 @@ export class PlivoStream extends EventEmitter {
    * already been heard, so the caller's view of the conversation and ours agree.
    */
   clear() {
+    // Audio that finished playing a moment ago was heard even if its ack is
+    // still on the way.
+    this.#settleByClock(400);
     const heard = this.played.join(' ').trim();
     const dropped = this.pending.map(s => s.text).join(' ').trim();
     this.pending = [];
+    this.playhead = Date.now();
     this.#send({ event: 'clearAudio', streamId: this.streamId });
     return { heard, dropped };
   }
 
   /** Everything spoken so far, and forget it - one call to end a turn. */
   takeSpoken() {
+    this.#settleByClock(1000);
     const heard = this.played.join(' ').trim();
     const inFlight = this.pending.map(s => s.text).join(' ').trim();
     this.played = [];
@@ -233,6 +279,7 @@ export class PlivoStream extends EventEmitter {
   }
 
   get queuedMs() {
+    this.#settleByClock(1000);
     return this.pending.reduce((total, s) => total + s.durationMs, 0);
   }
 

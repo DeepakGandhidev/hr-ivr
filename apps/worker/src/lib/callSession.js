@@ -8,6 +8,7 @@ import { makeDisclosure } from './screening.js';
 import { aiStep, scriptLine } from './toolExecutor.js';
 import { toSpeech, splitSentences } from '../utils/speech.js';
 import { truncateToHeard } from './history.js';
+import { isBackchannel, soundsUnfinished, wordCount } from '../utils/overlap.js';
 import {
   lookupCandidateByPhone,
   recordInterviewCall,
@@ -74,6 +75,10 @@ export class CallSession {
     // and answered together, rather than each utterance queueing a turn of
     // its own.
     this.pending = [];
+    // Held while an answer that trailed off ("...and uh") may still go on.
+    this.holdTimer = null;
+    // Whether the candidate's voice cut into the turn now running.
+    this.bargedInThisTurn = false;
     this.disclosureCheckpoint = null;
     this.lastVoiceAt = Date.now();
     this.finalised = false;
@@ -98,6 +103,8 @@ export class CallSession {
     });
     this.stt.on('partial', (text) => {
       this.lastVoiceAt = Date.now();
+      // Still talking: keep waiting for the rest of a held answer.
+      if (this.holdTimer) this.#hold();
       session.transcript?.record('caller.interim', { text });
     });
     this.stt.on('error', (err, fatal) => {
@@ -280,6 +287,7 @@ export class CallSession {
 
   #bargeIn() {
     const { session } = this;
+    this.bargedInThisTurn = true;
     this.abort?.abort();
     this.tts.reset();
     const { heard, dropped } = this.plivo.clear();
@@ -331,8 +339,67 @@ export class CallSession {
       return;
     }
 
+    // Said over her, and not enough to be an answer: a "yeah" while she
+    // talks, or a few words that never broke into her reply. Answering it
+    // after she finishes makes her repeat the question she just asked.
+    // Only mid-interview: during consent a "yes" said over the question is
+    // the answer. And never once their voice has cut her off, or she would
+    // stop talking and then wait in silence.
+    const busy = this.turnRunning || this.plivo.queuedMs > 0;
+    if (busy && !this.bargedInThisTurn && this.#holdsAnswers()) {
+      if (isBackchannel(utterance)) {
+        this.session.transcript?.record('caller.overlap_ignored', { text: utterance });
+        return;
+      }
+      // The tail of the answer she is already replying to ("What what else
+      // you ask?"): kept with that answer, not answered all over again.
+      if (this.turnRunning && wordCount(utterance) <= 6 && this.#attachToAnswer(utterance)) {
+        this.session.transcript?.record('caller.overlap_merged', { text: utterance });
+        return;
+      }
+    }
+
     this.pending.push(utterance);
+
+    // An answer that stops on "and", "so", "uh"... is a pause. Give them a
+    // moment to go on before she replies over the rest of it.
+    if (this.#holdsAnswers() && setting('calls.unfinished_hold_ms') > 0 && soundsUnfinished(utterance)) {
+      this.#hold();
+      return;
+    }
+    if (this.holdTimer) {
+      clearTimeout(this.holdTimer);
+      this.holdTimer = null;
+    }
     this.#pump();
+  }
+
+  /** Append a few trailing words to the answer the running turn replies to. */
+  #attachToAnswer(text) {
+    const { history } = this.session;
+    for (let i = history.length - 1; i >= 0; i--) {
+      const m = history[i];
+      if (m.role !== 'user') continue;
+      if (typeof m.content !== 'string') return false;
+      history[i] = { ...m, content: `${m.content} ${text}` };
+      return true;
+    }
+    return false;
+  }
+
+  #holdsAnswers() {
+    const { state } = this.session;
+    return state === STATES.SCREEN || state === STATES.CANDIDATE_QA;
+  }
+
+  /** Wait (again) for the rest of an answer, then reply to all of it. */
+  #hold() {
+    if (this.holdTimer) clearTimeout(this.holdTimer);
+    this.holdTimer = setTimeout(() => {
+      this.holdTimer = null;
+      this.session.transcript?.record('caller.hold_released', {});
+      this.#pump();
+    }, setting('calls.unfinished_hold_ms'));
   }
 
   /**
@@ -351,6 +418,8 @@ export class CallSession {
    */
   async whenIdle() {
     while (this.turnRunning || (this.pending.length && !this.session.ended)) {
+      // Holding for the rest of an answer: nothing to await until it fires.
+      if (this.holdTimer && !this.turnRunning) { await new Promise((r) => setTimeout(r, 20)); continue; }
       await this.currentTurn?.catch(() => {});
       // Yield so a .finally() that starts the follow-up turn can run before the
       // loop re-checks, otherwise this returns while a queued turn is pending.
@@ -360,6 +429,8 @@ export class CallSession {
 
   #pump(initial = false) {
     if (this.turnRunning) return;
+    // Waiting for the rest of an answer; the timer pumps when it is done.
+    if (this.holdTimer && !this.session.ended) return;
 
     // Once the call is over nothing will ever answer what is still buffered, so
     // it is discarded rather than left queued. Holding on to it kept the
@@ -389,6 +460,7 @@ export class CallSession {
     if (session.ended) return;
 
     if (this.speaking) this.#bargeIn();
+    this.bargedInThisTurn = false;
 
     if (utterance) {
       session.history.push({ role: 'user', content: utterance });

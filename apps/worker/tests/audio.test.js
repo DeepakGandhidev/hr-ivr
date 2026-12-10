@@ -148,7 +148,7 @@ describe('Plivo stream protocol', () => {
       expect(message.media.sampleRate).toBe(8000);
     }
     expect(checkpoints).toHaveLength(1);
-    expect(checkpoints[0].checkpoint.id).toBe(id);
+    expect(checkpoints[0]).toMatchObject({ name: id });
   });
 
   it('decodes inbound media and surfaces DTMF', () => {
@@ -183,6 +183,41 @@ describe('Plivo stream protocol', () => {
     expect(ws.sent.some(m => m.event === 'clearAudio')).toBe(true);
   });
 
+  it('speaks Plivo\'s real checkpoint format: {event, streamId, name} out, playedStream {name} back', () => {
+    const ws = fakeSocket();
+    const stream = new PlivoStream(ws, logger);
+    deliver(ws, { event: 'start', start: { streamId: 'stream-1', callUUID: 'c1' } });
+    const first = stream.play(Buffer.alloc(800, SILENCE_BYTE), 'Tell me about one complex deal you negotiated.');
+    stream.play(Buffer.alloc(800, SILENCE_BYTE), 'What made it complex?');
+
+    expect(ws.sent.filter(m => m.event === 'checkpoint')[0]).toEqual({ event: 'checkpoint', streamId: 'stream-1', name: first });
+
+    // Exactly as Plivo documents the ack: the name at the top level.
+    deliver(ws, { event: 'playedStream', sequenceNumber: 75, streamId: 'stream-1', name: first });
+    const { heard, dropped } = stream.clear();
+    expect(heard).toBe('Tell me about one complex deal you negotiated.');
+    expect(dropped).toBe('What made it complex?');
+  });
+
+  it('counts audio that has long finished playing as heard even when its ack never came', () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date('2026-12-10T12:10:00Z'));
+      const ws = fakeSocket();
+      const stream = new PlivoStream(ws, logger);
+      stream.play(Buffer.alloc(16000, SILENCE_BYTE), 'Understood. Tell me about one complex deal.'); // 2 s
+      // 26 seconds later the candidate is mid-answer and talks again: the
+      // question was heard, so the history must keep it (10 Dec demo call).
+      vi.setSystemTime(new Date('2026-12-10T12:10:26Z'));
+      const { heard, dropped } = stream.clear();
+      expect(heard).toBe('Understood. Tell me about one complex deal.');
+      expect(dropped).toBe('');
+      expect(stream.queuedMs).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('sends audio while synthesis is still running instead of after it', async () => {
     const ws = fakeSocket();
     const stream = new PlivoStream(ws, logger);
@@ -213,7 +248,7 @@ describe('Plivo stream protocol', () => {
 
     const checkpoints = ws.sent.filter(m => m.event === 'checkpoint');
     expect(checkpoints).toHaveLength(1);
-    expect(checkpoints[0].checkpoint.id).toBe(id);
+    expect(checkpoints[0]).toMatchObject({ name: id });
     expect(stream.queuedMs).toBe(1500); // 12000 bytes at 8 bytes/ms
   });
 

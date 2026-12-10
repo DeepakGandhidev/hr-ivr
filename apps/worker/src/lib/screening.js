@@ -8,7 +8,7 @@ import { isAffirmative, isNegative } from '../utils/consent.js';
 import { cvList } from './cv.js';
 import { assembleInterviewPrompt, interviewOptionsFrom } from '@pratibha/shared';
 import { liveAnthropicClient } from './anthropicClient.js';
-import { aiStep, interviewMinutes, languagesSpoken } from './toolExecutor.js';
+import { aiStep, interviewMinutes, languagesSpoken, scriptLine } from './toolExecutor.js';
 
 // Turns kept per call (calls.max_history_turns, 40 by default). A screening
 // runs six to ten questions, and a candidate may refer back to something they
@@ -456,7 +456,7 @@ TOOLS AVAILABLE TO YOU RIGHT NOW: ${this.tools.definitionsFor(session.state).map
 
       session.transcript?.record('model.error', { source: 'tool_chain', depth, limit: maxToolChain });
       this.logger.warn({ sessionId: session.id, depth }, 'Tool chain limit reached');
-      await speak(settingText('scripts.something_wrong', "I'm sorry, something has gone wrong on my end. I'll flag this for the team and they'll be in touch by email."));
+      await speak(scriptLine('scripts.something_wrong', session.language, "I'm sorry, something has gone wrong on my end. I'll flag this for the team and they'll be in touch by email."));
       await this.forceEscalate(session, 'other', 'tool chain limit reached');
       return;
     }

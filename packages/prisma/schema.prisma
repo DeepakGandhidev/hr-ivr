@@ -1689,6 +1689,10 @@ model DemoBooking {
   score          Float?
   recommendation String?
   report         Json?
+  /// The demo as it happened, copied before the workspace is erased: the JD,
+  /// a CV summary, and every call with its transcript, answers and report.
+  /// What the admin panel's demo page shows once the workspace is gone.
+  record         Json?
   createdAt   DateTime @default(now()) @map("created_at")
   expiresAt   DateTime @map("expires_at")
 

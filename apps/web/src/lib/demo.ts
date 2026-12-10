@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { adminPrisma, withTenant, type Prisma } from "@pratibha/prisma";
-import { AppError, defaultProtocolInstruction, PLANS, ValidationError } from "@pratibha/shared";
+import { AppError, buildDemoRecord, DEMO_CALL_SELECT, defaultProtocolInstruction, PLANS, ValidationError } from "@pratibha/shared";
 import { setting, settingText } from "@pratibha/shared/settings-runtime";
 import { normalizePhoneE164 } from "@pratibha/worker/src/ingestion/parser.js";
 import { assertPhoneVerified, claimVerifiedOtp } from "@/lib/demo-otp";
@@ -402,6 +402,7 @@ export async function demoStatus(token: string) {
       data: {
         status: "completed",
         callStatus: call.status,
+        record: ((await demoRecord(booking)) ?? undefined) as Prisma.InputJsonValue | undefined,
         score: report.score,
         recommendation: report.recommendation,
         report: report as unknown as Prisma.InputJsonValue,
@@ -418,6 +419,28 @@ export async function demoStatus(token: string) {
   return { ...base, stage: "call_ended" as Stage, callStatus: call.status };
 }
 
+// --- The record ---------------------------------------------------------------
+
+/**
+ * Everything the demo produced, for the admin panel's demo page: the JD, the
+ * CV summary and every call with its transcript, answers and report
+ * (@pratibha/shared demoRecord). Null once the workspace is already gone.
+ */
+export async function demoRecord(b: { tenantId: string | null; jobId: string | null; candidateId: string | null }) {
+  if (!b.tenantId) return null;
+  const [jd, candidate, calls] = await Promise.all([
+    b.jobId
+      ? adminPrisma.jobDescription.findFirst({ where: { jobId: b.jobId }, orderBy: { version: "desc" }, select: { bodyMd: true } })
+      : null,
+    b.candidateId ? adminPrisma.candidate.findUnique({ where: { id: b.candidateId }, select: { name: true, cvParsed: true } }) : null,
+    b.candidateId
+      ? adminPrisma.interviewCall.findMany({ where: { candidateId: b.candidateId }, orderBy: { startedAt: "asc" }, select: DEMO_CALL_SELECT })
+      : [],
+  ]);
+  if (!jd && !candidate && !calls.length) return null;
+  return buildDemoRecord({ jd, candidate, calls: calls as never });
+}
+
 // --- Cleanup ------------------------------------------------------------------
 
 /**
@@ -430,6 +453,12 @@ async function expireBookings(ids: string[]) {
   for (const b of bookings) {
     // One last look for a report, so the lead keeps it.
     if (b.status !== "completed" && b.candidateId) await demoStatus(b.token).catch(() => null);
+    // And the whole demo, calls and transcripts included, before it is erased.
+    const record = await demoRecord(b).catch((err) => {
+      console.error(`[demo] could not keep the record of ${b.id}`, err);
+      return null;
+    });
+    if (record) await adminPrisma.demoBooking.update({ where: { id: b.id }, data: { record: record as unknown as Prisma.InputJsonValue } });
     if (b.tenantId) {
       await adminPrisma.tenant.updateMany({
         where: { id: b.tenantId, isDemo: true, status: { notIn: ["deleted_pending", "deleted"] } },

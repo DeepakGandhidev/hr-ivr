@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { requireAdminPage } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { num, shortDate } from "@/lib/format";
@@ -91,7 +92,7 @@ export default async function DemosPage({ searchParams }: { searchParams: { q?: 
             <div key={d.id} className="trow" style={{ gridTemplateColumns: COLS, fontSize: 13 }}>
               <div className="cell-muted">{shortDate(d.createdAt)}</div>
               <div style={{ minWidth: 0 }}>
-                <div className="cell-strong">{d.name}</div>
+                <Link href={`/demos/${d.id}`} className="cell-strong" style={{ textDecoration: "none" }}>{d.name}</Link>
                 <div className="cell-sub">
                   <a href={`mailto:${d.email}`}>{d.email}</a> · <a href={`tel:${d.phone}`}>{d.phone}</a>
                 </div>
@@ -117,7 +118,8 @@ export default async function DemosPage({ searchParams }: { searchParams: { q?: 
         })}
         <div className="tfoot">
           <span>
-            Showing {num(rows.length)} of {num(total)}. Demo workspaces are erased a day after they are made; these records stay.
+            Showing {num(rows.length)} of {num(total)}. Open a demo for its calls, transcripts and report. Demo workspaces are
+            erased a day after they are made; these records, transcripts included, stay.
           </span>
         </div>
       </div>

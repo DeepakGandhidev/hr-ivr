@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { getPost, listPosts } from "@/lib/blog";
 
 const rows = [
   { live: { id: "1", slug: "first-post", title: "First", excerpt: "One", category: "Hiring", readTime: "4 min", body: "x".repeat(60), status: "published", publishedAt: "2026-12-01T00:00:00.000Z" } },
@@ -12,7 +13,6 @@ vi.mock("@pratibha/prisma", () => ({
   adminPrisma: { siteEntry: { findMany: async () => rows } },
 }));
 
-const { getPost, listPosts } = await import("@/lib/blog");
 
 describe("the public blog API", () => {
   it("lists only published posts, in the admin panel's order", async () => {

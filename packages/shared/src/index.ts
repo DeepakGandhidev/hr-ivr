@@ -12,3 +12,4 @@ export * from './invoicing.js';
 export * from './workspaceDefaults.js';
 export * from './interviewPlan.js';
 export * from './planFeatures.js';
+export * from './demoRecord.js';

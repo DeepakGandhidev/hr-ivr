@@ -134,10 +134,23 @@ const ESCALATION_SETTINGS = {
   other: 'scripts.escalate_other',
 };
 
-/** What she says on an escalation of this category, as configured now. */
-export function escalationLine(category) {
+/**
+ * A script line in the call's language: the `_hi` or `_hinglish` version of
+ * the setting on a Hindi or Hinglish call (any other Indian language counts as
+ * Hinglish, as the rest of the call does), the English one otherwise or when
+ * that version has been emptied.
+ */
+export function scriptLine(key, language, fallback) {
+  const english = settingText(key, fallback);
+  const lang = language === 'hi' ? 'hi' : language && language !== 'en' ? 'hinglish' : null;
+  if (!lang || !SETTINGS_BY_KEY[`${key}_${lang}`]) return english;
+  return settingText(`${key}_${lang}`, '').trim() || english;
+}
+
+/** What she says on an escalation of this category, as configured now, in the call's language. */
+export function escalationLine(category, language = null) {
   const known = Object.hasOwn(ESCALATION_LINES, category) ? category : 'other';
-  return settingText(ESCALATION_SETTINGS[known], ESCALATION_LINES[known]);
+  return scriptLine(ESCALATION_SETTINGS[known], language, ESCALATION_LINES[known]);
 }
 
 export const TOOL_DEFINITIONS = {
@@ -637,7 +650,7 @@ export class ToolExecutor {
       session.finish(TERMINAL.ESCALATED);
     }
     return {
-      say_exactly: escalationLine(category),
+      say_exactly: escalationLine(category, session.language),
       ended: true
     };
   }

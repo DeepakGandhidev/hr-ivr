@@ -1689,6 +1689,10 @@ model DemoBooking {
   score          Float?
   recommendation String?
   report         Json?
+  /// The demo as it happened, copied before the workspace is erased: the JD,
+  /// a CV summary, and every call with its transcript, answers and report.
+  /// What the admin panel's demo page shows once the workspace is gone.
+  record         Json?
   createdAt   DateTime @default(now()) @map("created_at")
   expiresAt   DateTime @map("expires_at")
 
@@ -1719,4 +1723,28 @@ model DemoOtp {
   @@index([phone, createdAt])
   @@index([ip, createdAt])
   @@map("demo_otps")
+}
+
+/// A message from the pratibha.tech contact form. Shown in the admin panel's
+/// Enquiries page; the team inbox is emailed a copy as each one arrives.
+model Enquiry {
+  id          String    @id @default(cuid())
+  name        String
+  email       String
+  company     String
+  /// What they asked for: "Start a free trial", "Book a live demo", ...
+  intent      String
+  hiresPerYear String   @map("hires_per_year")
+  message     String?
+  ip          String?
+  /// new | replied | closed
+  status      String    @default("new")
+  /// Whether the copy to the team inbox went out.
+  notified    Boolean   @default(false)
+  createdAt   DateTime  @default(now()) @map("created_at")
+  handledAt   DateTime? @map("handled_at")
+
+  @@index([createdAt])
+  @@index([email])
+  @@map("enquiries")
 }

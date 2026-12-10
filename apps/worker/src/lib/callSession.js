@@ -5,7 +5,7 @@ import { STATES, TERMINAL, isVerified } from './states.js';
 import { billableMinutes, isBillableCall } from '@pratibha/shared';
 import { setting, settingText } from '@pratibha/shared/settings-runtime';
 import { makeDisclosure } from './screening.js';
-import { aiStep } from './toolExecutor.js';
+import { aiStep, scriptLine } from './toolExecutor.js';
 import { toSpeech, splitSentences } from '../utils/speech.js';
 import { truncateToHeard } from './history.js';
 import {
@@ -522,8 +522,9 @@ export class CallSession {
     session.setState(STATES.CLOSE);
     session.finish(TERMINAL.COMPLETED);
 
-    await this.#say(settingText(
+    await this.#say(scriptLine(
       'scripts.time_up',
+      session.language,
       "That's all the time we have for the interview. Thank you for talking me through your experience — the team will review this and get back to you by email."
     ));
     await this.#drainThenHangUp();
@@ -540,8 +541,9 @@ export class CallSession {
   async #fail(reason) {
     const { session } = this;
     session.transcript?.record('technical_failure', { reason });
-    await this.#say(settingText(
+    await this.#say(scriptLine(
       'scripts.technical_failure',
+      session.language,
       "I'm sorry, I'm having trouble on my end. Please call back, and I'll flag this for the team."
     )).catch(() => {});
     session.finish(TERMINAL.TECHNICAL_FAILURE);

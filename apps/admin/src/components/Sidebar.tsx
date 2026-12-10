@@ -11,6 +11,7 @@ const LINKS = [
   { href: "/coupons", label: "Coupons" },
   { href: "/payments", label: "Payments" },
   { href: "/demos", label: "Demos" },
+  { href: "/enquiries", label: "Enquiries" },
   { href: "/calls", label: "Calls" },
   { href: "/activity", label: "Activity" },
   { href: "/email", label: "Email" },

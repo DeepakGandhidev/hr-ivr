@@ -1724,3 +1724,27 @@ model DemoOtp {
   @@index([ip, createdAt])
   @@map("demo_otps")
 }
+
+/// A message from the pratibha.tech contact form. Shown in the admin panel's
+/// Enquiries page; the team inbox is emailed a copy as each one arrives.
+model Enquiry {
+  id          String    @id @default(cuid())
+  name        String
+  email       String
+  company     String
+  /// What they asked for: "Start a free trial", "Book a live demo", ...
+  intent      String
+  hiresPerYear String   @map("hires_per_year")
+  message     String?
+  ip          String?
+  /// new | replied | closed
+  status      String    @default("new")
+  /// Whether the copy to the team inbox went out.
+  notified    Boolean   @default(false)
+  createdAt   DateTime  @default(now()) @map("created_at")
+  handledAt   DateTime? @map("handled_at")
+
+  @@index([createdAt])
+  @@index([email])
+  @@map("enquiries")
+}

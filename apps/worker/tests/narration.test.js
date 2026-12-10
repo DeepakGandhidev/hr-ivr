@@ -47,9 +47,9 @@ describe('narration filter', () => {
       "Let me check if there's anything else needed - the screening is complete, practical questions are done, they had no questions, I gave the hear-back timeline, and I thanked them.",
       'I should just say a brief warm closing and end the call.',
       'Let me re-read...',
-      'शुभकामनाएं, गुरांश। अलविदा।',
+      'शुभकामनाएं, आशा। अलविदा।',
     ];
-    expect(run(turn)).toEqual(['शुभकामनाएं, गुरांश। अलविदा।']);
+    expect(run(turn)).toEqual(['शुभकामनाएं, आशा। अलविदा।']);
   });
 
   it('leaves ordinary interview speech alone', () => {

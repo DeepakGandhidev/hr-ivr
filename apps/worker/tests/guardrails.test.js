@@ -345,7 +345,7 @@ describe('the consent steps move on the candidate\'s words', () => {
     session.state = STATES.SCREEN;
     session.questionsAsked = 6;
     const agent = new ScreeningAgent(config, logger, tools);
-    agent.anthropic = { messages: { stream: () => fakeStream({ content: [{ type: 'text', text: 'शुभकामनाएं, गुरांश। अलविदा।' }], stop_reason: 'end_turn' }) } };
+    agent.anthropic = { messages: { stream: () => fakeStream({ content: [{ type: 'text', text: 'शुभकामनाएं, आशा। अलविदा।' }], stop_reason: 'end_turn' }) } };
     session.history.push({ role: 'user', content: 'No, that is all. Thank you.' });
 
     await agent.runTurn(session, async (text) => text);

@@ -1,12 +1,11 @@
 import { prisma } from '@pratibha/prisma';
 import { deliverEmail } from '@pratibha/shared/mailer';
 import { aiErrorText, aiProvider } from '@pratibha/shared/ai';
-import { teamRecipients } from './recipients.js';
-import { portalUrl, productName } from './text.js';
+import { productName } from './text.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-export function aiKeyFailedEmail({ companyName, providerLabel, model, error }, link) {
+export function aiKeyFailedEmail({ companyName, providerLabel, model, error }) {
   return {
     subject: `Your ${providerLabel} key failed, so Pratibha used its own model`,
     text: [
@@ -16,8 +15,7 @@ export function aiKeyFailedEmail({ companyName, providerLabel, model, error }, l
       '',
       "Nothing was lost: Pratibha switched to its own model straight away, so the candidate's call or screening carried on as normal.",
       '',
-      'Please check the key still works and has credit, then use "Test" on the AI model page:',
-      link,
+      'Please check the key still works and has credit, or ask the Pratibha team to switch it off.',
       '',
       `${productName()}`,
     ].join('\n'),
@@ -41,13 +39,16 @@ export async function noteOwnModelFailure(tenantId, err, { db = prisma, send = d
     if (row.failureNotifiedAt && now.getTime() - new Date(row.failureNotifiedAt).getTime() < DAY_MS) return { notified: 0 };
     await db.tenantAiConfig.update({ where: { tenantId }, data: { failureNotifiedAt: now } });
 
-    const recipients = await teamRecipients(db, tenantId, 'ai_key_failed');
+    const recipients = await db.user.findMany({
+      where: { tenantId, role: { in: ['owner', 'admin'] }, removedAt: null },
+      select: { id: true, email: true },
+    }).then((users) => users.filter((u) => u.email));
     const { subject, text } = aiKeyFailedEmail({
       companyName: row.tenant?.name ?? 'there',
       providerLabel: aiProvider(row.provider)?.label ?? row.provider,
       model: row.model,
       error,
-    }, `${portalUrl()}/${row.tenant?.slug ?? ''}/settings/ai-model`);
+    });
 
     let notified = 0;
     for (const user of recipients) {

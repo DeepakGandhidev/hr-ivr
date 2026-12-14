@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { sealSecret } from "@pratibha/shared/crypto";
+import { aiComplete } from "@/lib/ai-model";
 
 process.env.EMAIL_SECRET_KEY = "b".repeat(64);
 
@@ -16,7 +17,7 @@ vi.mock("@pratibha/prisma", () => ({
         return { ...row, tenant: { name: "Acme", slug: "acme" } };
       },
     },
-    user: { findMany: async () => [{ id: "u1", email: "owner@example.com", notificationPrefs: null }] },
+    user: { findMany: async () => [{ id: "u1", email: "owner@example.com" }] },
   },
 }));
 vi.mock("@/lib/email", () => ({ sendEmail: async (p: Record<string, unknown>) => { sent.push(p); return { ok: true }; } }));
@@ -37,7 +38,6 @@ vi.mock("@pratibha/shared/ai", async (orig) => {
   };
 });
 
-const { aiComplete } = await import("@/lib/ai-model");
 
 describe("portal AI with a workspace's own key", () => {
   beforeEach(() => {

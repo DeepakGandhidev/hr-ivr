@@ -11,15 +11,10 @@ interface View {
   keys: { providerId: string; saved: Hint; legacy: Hint | null }[];
   legacy: { providerLabel: string; url: string; key: Hint };
   providers: Provider[];
-  tenants: {
-    tenantId: string; name: string; slug: string; provider: string; model: string; enabled: boolean; keyLast4: string;
-    lastTestAt: string | null; lastTestOk: boolean | null; lastTestMs: number | null; lastError: string | null; lastFailedAt: string | null; updatedAt: string;
-  }[];
 }
 interface TestResult { ok: boolean; latencyMs: number; error?: string }
 
 const secs = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
-const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" }) : "-");
 
 async function post(url: string, body: unknown) {
   const res = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
@@ -160,35 +155,8 @@ function KeyRow({ provider, status, canKeys }: { provider: Provider; status: Vie
   );
 }
 
-function TenantRow({ t, canEdit }: { t: View["tenants"][number]; canEdit: boolean }) {
-  const router = useRouter();
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState("");
-  async function off() {
-    const reason = prompt(`Switch off ${t.name}'s own AI model? Pratibha's model takes over. Reason (for the activity log):`);
-    if (reason === null) return;
-    setBusy(true); setErr("");
-    try { await post(`/api/ai-models/tenants/${t.tenantId}`, { enabled: false, reason }); router.refresh(); }
-    catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
-  }
-  return (
-    <div className="trow" style={{ gridTemplateColumns: "minmax(0, 1.2fr) minmax(0, 1.2fr) 110px minmax(0, 1.6fr) 110px", alignItems: "start", fontSize: 13 }}>
-      <div><div className="cell-strong">{t.name}</div><div className="cell-sub">{t.slug}</div></div>
-      <div><div>{t.provider}</div><div className="cell-sub mono">{t.model} · ••••{t.keyLast4}</div></div>
-      <div>{t.enabled ? <span className="chip chip-green">On</span> : <span className="chip chip-neutral">Off</span>}</div>
-      <div className="cell-muted">
-        {t.lastTestAt && <div>Tested {when(t.lastTestAt)}: {t.lastTestOk ? `ok${t.lastTestMs ? `, ${secs(t.lastTestMs)}` : ""}` : "failed"}</div>}
-        {t.lastFailedAt && <div style={{ color: "var(--danger, #b91c1c)" }}>Failed {when(t.lastFailedAt)}{t.lastError ? `: ${t.lastError}` : ""}</div>}
-        {err && <div className="error-text">{err}</div>}
-      </div>
-      <div>{t.enabled && <button className="btn btn-danger" type="button" disabled={!canEdit || busy} onClick={off}>{busy ? "…" : "Switch off"}</button>}</div>
-    </div>
-  );
-}
-
 export function AiModelsEditor({ view, canEdit, canKeys, refusal, keysRefusal }: { view: View; canEdit: boolean; canKeys: boolean; refusal: string; keysRefusal: string }) {
   const byId = useMemo(() => new Map(view.providers.map((p) => [p.id, p])), [view.providers]);
-  const onCount = view.tenants.filter((t) => t.enabled).length;
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 22 }}>
       {!canEdit && <div className="notice">{refusal}</div>}
@@ -211,18 +179,6 @@ export function AiModelsEditor({ view, canEdit, canKeys, refusal, keysRefusal }:
         </div>
       </section>
 
-      <section style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-        <h2 className="card-title">Workspaces using their own model ({onCount} on)</h2>
-        <div className="table">
-          <div className="trow head" style={{ gridTemplateColumns: "minmax(0, 1.2fr) minmax(0, 1.2fr) 110px minmax(0, 1.6fr) 110px" }}>
-            <div>Workspace</div><div>Model</div><div>Status</div><div>Health</div><div></div>
-          </div>
-          {view.tenants.length === 0 && (
-            <div className="empty"><strong>None yet</strong><span>A workspace adds its own key under Settings, AI model in the portal.</span></div>
-          )}
-          {view.tenants.map((t) => <TenantRow key={t.tenantId} t={t} canEdit={canEdit} />)}
-        </div>
-      </section>
     </div>
   );
 }

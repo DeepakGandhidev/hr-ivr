@@ -99,7 +99,6 @@ export function TenantNav({ tenant, badges }: TenantNavProps) {
         { href: `/${tenant}/settings/templates`, id: "Templates", label: t("copy.portal.nav.templates"), icon: "templates" },
         { href: `/${tenant}/settings/call-windows`, id: "Call windows", label: t("copy.portal.nav.call_windows"), icon: "callWindows" },
         { href: `/${tenant}/settings/protocols`, id: "Interview", label: t("copy.portal.nav.interview"), icon: "interview" },
-        { href: `/${tenant}/settings/ai-model`, id: "AI model", label: "AI model", icon: "zap" },
       ],
     },
   ];

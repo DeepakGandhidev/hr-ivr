@@ -42,31 +42,11 @@ export async function aiModelsView() {
     legacy: legacyProvider?.id === p.id && legacyKey.set ? legacyKey : null,
   }));
 
-  const tenants = await db.tenantAiConfig.findMany({
-    orderBy: { updatedAt: "desc" },
-    include: { tenant: { select: { id: true, name: true, slug: true } } },
-  });
-
   return {
     uses,
     keys,
     legacy: { providerLabel: legacyProvider?.label ?? (legacyUrl || "Claude (Anthropic)"), url: legacyUrl, key: legacyKey },
     providers: AI_PROVIDERS.map((p) => ({ id: p.id, label: p.label, models: p.models, keyPlaceholder: p.keyPlaceholder, keysUrl: p.keysUrl, protocol: p.protocol })),
-    tenants: tenants.map((t) => ({
-      tenantId: t.tenantId,
-      name: t.tenant.name,
-      slug: t.tenant.slug,
-      provider: aiProvider(t.provider)?.label ?? t.provider,
-      model: t.model,
-      enabled: t.enabled,
-      keyLast4: t.keyLast4,
-      lastTestAt: t.lastTestAt?.toISOString() ?? null,
-      lastTestOk: t.lastTestOk,
-      lastTestMs: t.lastTestMs,
-      lastError: t.lastError,
-      lastFailedAt: t.lastFailedAt?.toISOString() ?? null,
-      updatedAt: t.updatedAt.toISOString(),
-    })),
   };
 }
 

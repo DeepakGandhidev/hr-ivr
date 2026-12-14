@@ -1,6 +1,5 @@
 import { Anthropic } from "@anthropic-ai/sdk";
 import { adminPrisma } from "@pratibha/prisma";
-import { wantsNotification } from "@pratibha/shared";
 import {
   aiErrorText,
   aiProvider,
@@ -12,7 +11,6 @@ import {
   type AiUse,
 } from "@pratibha/shared/ai";
 import { sendEmail } from "@/lib/email";
-import { appUrl } from "@/lib/app-url";
 
 const clients = clientCache(Anthropic);
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -83,10 +81,9 @@ export async function noteOwnModelFailure(tenantId: string, err: unknown, now = 
 
     const users = await adminPrisma.user.findMany({
       where: { tenantId, role: { in: ["owner", "admin"] }, removedAt: null },
-      select: { id: true, email: true, notificationPrefs: true },
+      select: { id: true, email: true },
     });
     const label = aiProvider(row.provider)?.label ?? row.provider;
-    const link = `${appUrl()}/${row.tenant.slug}/settings/ai-model`;
     const body = [
       `Hello ${row.tenant.name} team,`,
       "",
@@ -94,11 +91,10 @@ export async function noteOwnModelFailure(tenantId: string, err: unknown, now = 
       "",
       "Nothing was lost: Pratibha switched to its own model straight away, so the work carried on as normal.",
       "",
-      'Please check the key still works and has credit, then use "Test" on the AI model page:',
-      link,
+      "Please check the key still works and has credit, or ask the Pratibha team to switch it off.",
     ].join("\n");
     for (const u of users) {
-      if (!u.email || !wantsNotification(u.notificationPrefs, "ai_key_failed")) continue;
+      if (!u.email) continue;
       await sendEmail({
         kind: "ai_key_failed",
         tenantId,

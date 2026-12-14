@@ -7,7 +7,6 @@ export const dynamic = "force-dynamic";
 
 /**
  * Which AI model Pratibha runs on, per job, and the keys for each provider.
- * Also: the workspaces that brought their own model.
  */
 export default async function AiModelsPage() {
   const { admin } = await requireAdminPage();
@@ -18,7 +17,7 @@ export default async function AiModelsPage() {
         <div className="grow">
           <h1 className="page-title">AI models</h1>
           <p className="page-sub">
-            Choose the model for live calls, reports and the portal. A switch is tested live before it takes effect, and the next call uses it. Workspaces can also bring their own model; if their key fails, Pratibha falls back to the model chosen here.
+            Choose the model for live calls, reports and the portal. A switch is tested live before it takes effect, and the next call uses it.
           </p>
         </div>
       </div>

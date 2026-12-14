@@ -35,7 +35,7 @@ export async function createEnquiry(input: EnquiryInput, ip: string | null) {
     data: { ...input, message: input.message?.trim() || null, ip },
   });
 
-  const to = settingText("brand.support_email", "info@pratibha.tech");
+  const to = settingText("brand.forms_email", "info@pratibha.tech");
   const body = [
     `New enquiry from the pratibha.tech contact form.`,
     ``,

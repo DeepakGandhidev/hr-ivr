@@ -10,6 +10,7 @@ import { screenCandidate } from "@/lib/screen-candidate";
 import { extractText, isMockMode, renderTemplate } from "@/lib/llm";
 import { aiComplete } from "@/lib/ai-model";
 import { slugify } from "@/lib/slug";
+import { sendEmail } from "@/lib/email";
 
 /**
  * "Try a live demo" from the pratibha.tech homepage.
@@ -267,7 +268,36 @@ export async function createDemo(input: DemoInput, ip: string | null) {
     });
   });
 
+  // The team hears of every booking, as with the contact form. Never blocks
+  // the visitor: the booking is saved and shown in the admin panel regardless.
+  void notifyDemoBooked(booking);
+
   return { token: booking.token, role: booking.roleTitle, jd: bodyMd };
+}
+
+async function notifyDemoBooked(b: { id: string; name: string; email: string; phone: string; company: string | null; roleTitle: string; mustHaves: unknown; goodToHaves: unknown }) {
+  const list = (v: unknown) => (Array.isArray(v) && v.length ? v.map(String).join(", ") : "None");
+  const body = [
+    "Someone booked a live demo call on pratibha.tech.",
+    "",
+    `Name: ${b.name}`,
+    `Email: ${b.email}`,
+    `Phone: ${b.phone}`,
+    `Company: ${b.company ?? "-"}`,
+    `Role they are hiring for: ${b.roleTitle}`,
+    `Must-haves: ${list(b.mustHaves)}`,
+    `Good to have: ${list(b.goodToHaves)}`,
+    "",
+    "The call, transcript and report appear under Demos in the admin panel.",
+  ].join("\n");
+  await sendEmail({
+    kind: "demo_booked",
+    to: settingText("brand.forms_email", "info@pratibha.tech"),
+    subject: `Live demo booked: ${b.name}${b.company ? ` · ${b.company}` : ""} · ${b.roleTitle}`,
+    body,
+    replyTo: b.email,
+    dedupeKey: `demo_booked:${b.id}`,
+  }).catch((err) => console.error("[demo] could not email the team", err));
 }
 
 async function bookingByToken(token: string) {

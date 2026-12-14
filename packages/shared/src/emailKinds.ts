@@ -59,7 +59,8 @@ export const EMAIL_KINDS: EmailKind[] = [
   { key: 'member_password_reset', group: 'admin', label: 'Reset your password (from an admin)', to: 'The member', when: 'An admin sends a member a password reset', required: true },
   { key: 'member_change_notice', group: 'admin', label: 'Member changes', to: 'Workspace owner', when: 'An admin resets, removes or changes the role of a member, or transfers ownership' },
   { key: 'admin_invite', group: 'admin', label: 'Admin panel invite', to: 'New admin', when: 'An Owner invites someone to the admin team', required: true },
-  { key: 'enquiry_received', group: 'admin', label: 'New website enquiry', to: 'The team inbox (Contact email)', when: 'Someone sends the contact form on pratibha.tech' },
+  { key: 'enquiry_received', group: 'admin', label: 'New website enquiry', to: 'Website forms inbox (info@pratibha.tech)', when: 'Someone sends the contact form on pratibha.tech' },
+  { key: 'demo_booked', group: 'admin', label: 'New live demo booked', to: 'Website forms inbox (info@pratibha.tech)', when: 'Someone books a live demo call on pratibha.tech' },
   { key: 'test', group: 'admin', label: 'Test email', to: 'You', when: 'You click Send a test email', required: true },
 ];
 

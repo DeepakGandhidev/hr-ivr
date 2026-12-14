@@ -57,7 +57,7 @@ describe("the website contact form", () => {
     const res = await post(form);
     expect(res.status).toBe(201);
     expect(store[0]).toMatchObject({ name: "Asha Rao", email: "asha@acme.in", company: "Acme", notified: true });
-    expect(sent[0]).toMatchObject({ kind: "enquiry_received", replyTo: "asha@acme.in" });
+    expect(sent[0]).toMatchObject({ kind: "enquiry_received", to: "info@pratibha.tech", replyTo: "asha@acme.in" });
     expect(String(sent[0].body)).toContain("We hire 10 sales people a quarter.");
   });
 

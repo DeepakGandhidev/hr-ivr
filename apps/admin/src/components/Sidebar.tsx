@@ -18,6 +18,7 @@ const LINKS = [
   { href: "/whatsapp", label: "WhatsApp" },
   { href: "/website", label: "Website" },
   { href: "/settings", label: "Platform settings" },
+  { href: "/ai-models", label: "AI models" },
   { href: "/prompts", label: "AI prompts" },
   { href: "/team", label: "Admin team" },
 ];

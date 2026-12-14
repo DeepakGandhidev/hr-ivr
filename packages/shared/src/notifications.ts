@@ -26,6 +26,11 @@ export const NOTIFICATION_TYPES = [
     description: 'When your interview minutes are running low, and when they run out.',
   },
   {
+    key: 'ai_key_failed',
+    label: 'Your own AI key failed',
+    description: "When your workspace's own AI model fails and Pratibha's model takes over (at most once a day).",
+  },
+  {
     key: 'weekly_summary',
     label: 'Weekly summary',
     description: 'A Monday digest of the week just gone.',

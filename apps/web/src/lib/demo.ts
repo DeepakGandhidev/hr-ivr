@@ -7,7 +7,8 @@ import { assertPhoneVerified, claimVerifiedOtp } from "@/lib/demo-otp";
 import { currentPlan, currentTrial } from "@/lib/pricing";
 import { ingestCvFile } from "@/lib/cv-intake";
 import { screenCandidate } from "@/lib/screen-candidate";
-import { extractText, isMockMode, llmClient, llmModel, renderTemplate, thinkingFor } from "@/lib/llm";
+import { extractText, isMockMode, renderTemplate } from "@/lib/llm";
+import { aiComplete } from "@/lib/ai-model";
 import { slugify } from "@/lib/slug";
 
 /**
@@ -79,11 +80,8 @@ export async function suggestSkills(role: string): Promise<SkillSuggestion> {
   if (isMockMode()) {
     return { mustHaves: ["Communication", "Problem solving", `${role} fundamentals`], goodToHaves: ["Team leadership"] };
   }
-  const model = llmModel();
-  const response = await llmClient().messages.create({
-    model,
-    max_tokens: 400,
-    ...thinkingFor(model),
+  const { response } = await aiComplete({
+    maxTokens: 400,
     messages: [
       {
         role: "user",
@@ -94,8 +92,8 @@ export async function suggestSkills(role: string): Promise<SkillSuggestion> {
           `Each skill is 1 to 4 words. If the role text is not a real job title, reply {"mustHaves": [], "goodToHaves": []}.`,
       },
     ],
-  } as never) as unknown;
-  const text = extractText((response as { content: Parameters<typeof extractText>[0] }).content);
+  });
+  const text = extractText(response.content);
   try {
     const json = JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1));
     return { mustHaves: cleanList(json.mustHaves, 6), goodToHaves: cleanList(json.goodToHaves, 4) };
@@ -165,14 +163,11 @@ async function draftJd(input: DemoInput): Promise<string> {
   if (isMockMode() || !template) {
     return `## ${input.role}\n\n### Must-haves\n\n${input.mustHaves.map((s) => `- ${s}`).join("\n") || "- To be defined"}\n\n### Good to have\n\n${input.goodToHaves.map((s) => `- ${s}`).join("\n") || "- None"}`;
   }
-  const model = llmModel();
-  const response = await llmClient().messages.create({
-    model,
-    max_tokens: 2048,
-    ...thinkingFor(model),
+  const { response } = await aiComplete({
+    maxTokens: 2048,
     messages: [{ role: "user", content: renderTemplate(template.body, vars) }],
-  } as never) as unknown;
-  return extractText((response as { content: Parameters<typeof extractText>[0] }).content).trim();
+  });
+  return extractText(response.content).trim();
 }
 
 /**

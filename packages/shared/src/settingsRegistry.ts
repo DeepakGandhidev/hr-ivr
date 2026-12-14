@@ -21,6 +21,7 @@ import { COPY_SETTINGS } from './registry/copy.js';
 import { AI_STEP_SETTINGS } from './registry/aiSteps.js';
 import { EMAIL_SWITCH_SETTINGS } from './registry/emails.js';
 import { WHATSAPP_SETTINGS, WHATSAPP_SWITCH_SETTINGS } from './registry/whatsapp.js';
+import { AI_PROVIDERS } from './aiCatalog.js';
 
 export type SettingType =
   | 'int'
@@ -108,6 +109,11 @@ const GATE_OPTIONS: SettingOption[] = [
   { value: 'scale', label: 'Scale only' },
 ];
 
+const AI_PROVIDER_OPTIONS: SettingOption[] = [
+  { value: '', label: 'As set under Integrations (AI endpoint and key)' },
+  ...AI_PROVIDERS.map((p) => ({ value: p.id, label: p.label })),
+];
+
 const W: SettingApp[] = ['web'];
 const K: SettingApp[] = ['worker'];
 const WK: SettingApp[] = ['web', 'worker'];
@@ -190,14 +196,17 @@ const CORE_SETTINGS: SettingDef[] = [
   { key: 'scripts.technical_failure_hinglish', group: 'scripts', section: 'In Hindi and Hinglish', label: "Technical failure (Hinglish)", type: 'textarea', default: "Sorry, meri taraf kuch problem aa rahi hai. Please dobara call kijiye, main team ko bata dungi.", applies: 'next_call', apps: K, maxLength: 600 },
 
   // ---------------------------------------------------------------- ai
+  { key: 'ai.call_provider', group: 'ai', section: 'Live calls', label: 'Provider on the call', type: 'select', default: '', options: AI_PROVIDER_OPTIONS, applies: 'next_call', apps: ['worker', 'admin'], help: 'Easiest from the AI models page, which tests the key first.' },
   { key: 'ai.call_model', group: 'ai', section: 'Live calls', label: 'Model on the call', type: 'text', default: 'claude-haiku-4-5', env: 'ANTHROPIC_MODEL', applies: 'next_call', apps: K, maxLength: 100, help: 'Fast matters more than clever: it picks the next question.' },
   { key: 'ai.call_timeout_ms', group: 'ai', section: 'Live calls', label: 'Give up on a turn after', type: 'int', default: 12000, min: 2000, max: 60000, unit: 'ms', env: 'ANTHROPIC_TIMEOUT_MS', applies: 'next_call', apps: K },
   { key: 'ai.call_max_retries', group: 'ai', section: 'Live calls', label: 'Retries per turn', type: 'int', default: 1, min: 0, max: 3, env: 'ANTHROPIC_MAX_RETRIES', applies: 'next_call', apps: K },
   { key: 'ai.call_max_tokens', group: 'ai', section: 'Live calls', label: 'Max tokens per turn', type: 'int', default: 600, min: 100, max: 4000, applies: 'next_call', apps: K },
   { key: 'ai.call_temperature', group: 'ai', section: 'Live calls', label: 'Temperature on the call', type: 'decimal', default: 0.3, min: 0, max: 1, applies: 'next_call', apps: K },
+  { key: 'ai.analysis_provider', group: 'ai', section: 'Reports', label: 'Provider for the post-call report', type: 'select', default: '', options: AI_PROVIDER_OPTIONS, applies: 'live', apps: ['worker', 'admin'] },
   { key: 'ai.analysis_model', group: 'ai', section: 'Reports', label: 'Model for the post-call report', type: 'text', default: 'claude-opus-5', env: 'ANTHROPIC_ANALYSIS_MODEL', applies: 'live', apps: K, maxLength: 100 },
   { key: 'ai.analysis_max_tokens', group: 'ai', section: 'Reports', label: 'Max tokens for a report', type: 'int', default: 16000, min: 1000, max: 64000, applies: 'live', apps: K },
   { key: 'ai.analysis_temperature', group: 'ai', section: 'Reports', label: 'Temperature for reports', type: 'decimal', default: 0, min: 0, max: 1, applies: 'live', apps: K },
+  { key: 'ai.portal_provider', group: 'ai', section: 'Portal (screening, job descriptions)', label: 'Provider in the portal', type: 'select', default: '', options: AI_PROVIDER_OPTIONS, applies: 'live', apps: ['web', 'worker', 'admin'] },
   { key: 'ai.portal_model', group: 'ai', section: 'Portal (screening, job descriptions)', label: 'Model in the portal', type: 'text', default: 'kimi-k2.6', env: 'ANTHROPIC_MODEL', applies: 'live', apps: W, maxLength: 100, help: 'Shares ANTHROPIC_MODEL with the worker in .env; set here to choose separately.' },
   { key: 'ai.screening_max_tokens', group: 'ai', section: 'Portal (screening, job descriptions)', label: 'Max tokens for CV screening', type: 'int', default: 1024, min: 200, max: 8000, applies: 'live', apps: WK },
   { key: 'ai.screening_temperature', group: 'ai', section: 'Portal (screening, job descriptions)', label: 'Temperature for CV screening', type: 'decimal', default: 0.2, min: 0, max: 1, applies: 'live', apps: K },
@@ -322,6 +331,13 @@ const CORE_SETTINGS: SettingDef[] = [
 
   // ---------------------------------------------------------------- integrations
   { key: 'integrations.anthropic_api_key', group: 'integrations', section: 'AI', label: 'AI API key', type: 'secret', default: null, env: 'ANTHROPIC_API_KEY', applies: 'next_call', apps: WK },
+  { key: 'integrations.ai_key_moonshot', group: 'integrations', section: 'AI', label: 'Kimi (Moonshot) API key', type: 'secret', default: null, applies: 'next_call', apps: ['web', 'worker', 'admin'] },
+  { key: 'integrations.ai_key_anthropic', group: 'integrations', section: 'AI', label: 'Claude (Anthropic) API key', type: 'secret', default: null, applies: 'next_call', apps: ['web', 'worker', 'admin'] },
+  { key: 'integrations.ai_key_openai', group: 'integrations', section: 'AI', label: 'OpenAI API key', type: 'secret', default: null, applies: 'next_call', apps: ['web', 'worker', 'admin'] },
+  { key: 'integrations.ai_key_gemini', group: 'integrations', section: 'AI', label: 'Google Gemini API key', type: 'secret', default: null, applies: 'next_call', apps: ['web', 'worker', 'admin'] },
+  { key: 'integrations.ai_key_deepseek', group: 'integrations', section: 'AI', label: 'DeepSeek API key', type: 'secret', default: null, applies: 'next_call', apps: ['web', 'worker', 'admin'] },
+  { key: 'integrations.ai_key_zai', group: 'integrations', section: 'AI', label: 'GLM (Z.ai) API key', type: 'secret', default: null, applies: 'next_call', apps: ['web', 'worker', 'admin'] },
+  { key: 'integrations.ai_key_minimax', group: 'integrations', section: 'AI', label: 'MiniMax API key', type: 'secret', default: null, applies: 'next_call', apps: ['web', 'worker', 'admin'] },
   { key: 'integrations.anthropic_base_url', group: 'integrations', section: 'AI', label: 'AI endpoint', type: 'text', default: '', env: 'ANTHROPIC_BASE_URL', applies: 'next_call', apps: WK, maxLength: 200, ownerOnly: true, help: 'Empty = api.anthropic.com. The key must belong to this endpoint.' },
   { key: 'integrations.sarvam_api_key', group: 'integrations', section: 'Voice', label: 'Sarvam API key', type: 'secret', default: null, env: 'SARVAM_API_KEY', applies: 'next_call', apps: K },
   { key: 'integrations.elevenlabs_api_key', group: 'integrations', section: 'Voice', label: 'ElevenLabs API key', type: 'secret', default: null, env: 'ELEVENLABS_API_KEY', applies: 'next_call', apps: K },

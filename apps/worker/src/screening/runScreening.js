@@ -122,7 +122,11 @@ export async function runScreening(candidateId, config, logger = console) {
   });
 
   const provider = new LlmProvider(config, logger);
+  const tenantId = candidate.tenantId ?? candidate.job?.tenantId ?? null;
+  const aiConfig = tenantId ? await prisma.tenantAiConfig.findUnique({ where: { tenantId } }).catch(() => null) : null;
   const result = await provider.complete({
+    aiConfig,
+    tenantId,
     system,
     messages: [{ role: 'user', content: 'Screen this candidate and return JSON only.' }],
     maxTokens: setting('ai.screening_max_tokens'),

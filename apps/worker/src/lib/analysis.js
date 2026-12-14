@@ -4,7 +4,9 @@ import { samplingFor, thinkingFor } from './sampling.js';
 import { createAssessmentReport } from '../db/index.js';
 import { cvList } from './cv.js';
 import { formatBandSpoken, formatRupeesSpoken } from '@pratibha/shared';
-import { liveAnthropicClient } from './anthropicClient.js';
+import { liveAnthropicClient, aiClient, aiTargetFor } from './anthropicClient.js';
+import { requestExtras } from '@pratibha/shared/ai';
+import { noteOwnModelFailure } from '../notify/aiKeyFailed.js';
 
 const INTERNAL_RECOMMENDATIONS = ['pursue', 'hold', 'do_not_pursue'];
 
@@ -234,11 +236,10 @@ export class PostCallAnalyst {
       .replace(/\{\{tenantName\}\}/g, session.tenant?.name ?? 'the hiring team')
       .replace(/\{\{jobTitle\}\}/g, session.job?.title ?? '');
 
-    const response = await this.anthropic.messages.create({
-      model: this.config.anthropic.analysisModel,
+    const request = (client, target, extras) => client.messages.create({
+      model: target.model,
       max_tokens: setting('ai.analysis_max_tokens'),
-      ...samplingFor(this.config.anthropic.analysisModel, setting('ai.analysis_temperature')),
-      ...thinkingFor(this.config.anthropic.analysisModel),
+      ...extras,
       system,
       tools: [SCHEMA],
       tool_choice: { type: 'tool', name: 'submit_assessment' },
@@ -251,6 +252,29 @@ export class PostCallAnalyst {
           `TRANSCRIPT\n${transcript}`
       }]
     });
+
+    let response;
+    if (this.clientOverride) {
+      const model = this.config.anthropic.analysisModel;
+      response = await request(this.clientOverride, { model }, {
+        ...samplingFor(model, setting('ai.analysis_temperature')), ...thinkingFor(model),
+      });
+    } else {
+      const target = aiTargetFor(session, 'analysis');
+      if (!target.model) target.model = this.config.anthropic.analysisModel;
+      try {
+        response = await request(aiClient(this.config, target), target, requestExtras(target, setting('ai.analysis_temperature')));
+      } catch (err) {
+        if (target.source !== 'tenant') throw err;
+        // The workspace's own key failed: the report still gets written.
+        session.aiOwnFailed = true;
+        this.logger.warn({ sessionId: session.id, err: err.message }, 'Own AI model failed on the report; using the platform model');
+        void noteOwnModelFailure(session.tenant?.id, err, { logger: this.logger });
+        const platform = aiTargetFor(null, 'analysis');
+        if (!platform.model) platform.model = this.config.anthropic.analysisModel;
+        response = await request(aiClient(this.config, platform), platform, requestExtras(platform, setting('ai.analysis_temperature')));
+      }
+    }
 
     const block = response.content.find(c => c.type === 'tool_use');
     if (!block) {

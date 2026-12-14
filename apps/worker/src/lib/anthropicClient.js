@@ -1,4 +1,5 @@
 import { Anthropic } from '@anthropic-ai/sdk';
+import { clientCache, platformTarget, tenantTarget } from '@pratibha/shared/ai';
 
 /**
  * An Anthropic client that follows `config.anthropic` as it changes.
@@ -31,4 +32,21 @@ export function liveAnthropicClient(config, { bounded = false } = {}) {
     }
     return client;
   };
+}
+
+const clients = clientCache(Anthropic);
+
+/**
+ * The model for one job on one call: the workspace's own, unless it has
+ * failed during this call, else the platform's choice for that use.
+ */
+export function aiTargetFor(session, use) {
+  const own = session && !session.aiOwnFailed ? tenantTarget(session.aiConfig) : null;
+  return own ?? platformTarget(use);
+}
+
+/** A client for a target; `bounded` applies the live call's timeout and retry budget. */
+export function aiClient(config, target, { bounded = false } = {}) {
+  const a = config.anthropic ?? {};
+  return clients(target, bounded ? { timeout: a.timeoutMs ?? 12_000, maxRetries: a.maxRetries ?? 1 } : {});
 }

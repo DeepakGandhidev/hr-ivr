@@ -55,6 +55,7 @@ export async function screenCandidate(args: {
 
   // 2. Call the model outside any transaction.
   const result = await runCvScreening({
+    tenantId: tenant.id,
     promptBody,
     jobTitle: candidate.job.title,
     mustHaves: (candidate.job.mustHaves as string[]) ?? [],

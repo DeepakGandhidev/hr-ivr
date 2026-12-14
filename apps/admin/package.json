@@ -13,6 +13,7 @@
     "create-owner": "node scripts/create-owner.mjs"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^0.27.0",
     "@pratibha/prisma": "^2.0.0",
     "@pratibha/shared": "^2.0.0",
     "next": "14.2.35",

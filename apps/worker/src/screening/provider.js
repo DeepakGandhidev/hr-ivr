@@ -1,32 +1,43 @@
-import { Anthropic } from '@anthropic-ai/sdk';
-import { samplingFor, thinkingFor } from '../lib/sampling.js';
+import { requestExtras } from '@pratibha/shared/ai';
+import { aiClient, aiTargetFor } from '../lib/anthropicClient.js';
+import { noteOwnModelFailure } from '../notify/aiKeyFailed.js';
 
 /**
- * Thin provider wrapper. P0 is Anthropic-only; an OpenAI fallback can be
- * injected by passing a `fallback` client later without changing callers.
+ * CV screening's model call. Uses the workspace's own model when it has one
+ * switched on, and the platform's portal model otherwise - or when the
+ * workspace's key fails, so a screening is never lost to a customer's key.
  */
 export class LlmProvider {
   constructor(config, logger) {
     this.config = config;
     this.logger = logger;
-    this.primary = new Anthropic({
-      apiKey: config.anthropic.apiKey,
-      ...(config.anthropic.baseUrl ? { baseURL: config.anthropic.baseUrl } : {}),
-    });
   }
 
-  async complete({ system, messages, tools, toolChoice, maxTokens = 1024, temperature = 0.2 }) {
+  async complete({ system, messages, tools, toolChoice, maxTokens = 1024, temperature = 0.2, aiConfig = null, tenantId = null }) {
     const started = Date.now();
-    const response = await this.primary.messages.create({
-      model: this.config.anthropic.model,
+    const run = (target) => aiClient(this.config, target).messages.create({
+      model: target.model,
       max_tokens: maxTokens,
-      ...samplingFor(this.config.anthropic.model, temperature),
-      ...thinkingFor(this.config.anthropic.model),
+      ...requestExtras(target, temperature),
       system,
       messages,
       ...(tools?.length ? { tools } : {}),
       ...(toolChoice ? { tool_choice: toolChoice } : {}),
     });
+
+    let target = aiTargetFor({ aiConfig }, 'portal');
+    if (!target.model) target.model = this.config.anthropic.model;
+    let response;
+    try {
+      response = await run(target);
+    } catch (err) {
+      if (target.source !== 'tenant') throw err;
+      this.logger?.warn?.({ err: err.message, tenantId }, 'Own AI model failed on CV screening; using the platform model');
+      void noteOwnModelFailure(tenantId, err, { logger: this.logger });
+      target = aiTargetFor(null, 'portal');
+      if (!target.model) target.model = this.config.anthropic.model;
+      response = await run(target);
+    }
 
     const usage = response.usage ?? {};
     return {
@@ -37,7 +48,7 @@ export class LlmProvider {
         outputTokens: usage.output_tokens ?? 0,
       },
       latencyMs: Date.now() - started,
-      model: this.config.anthropic.model,
+      model: target.model,
     };
   }
 }

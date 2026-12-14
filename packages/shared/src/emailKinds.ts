@@ -40,6 +40,7 @@ export const EMAIL_KINDS: EmailKind[] = [
   // Team
   { key: 'shortlist_ready', group: 'team', label: 'Candidate suggested for the shortlist', to: 'Workspace owners and admins', when: 'A screened CV scores above the threshold' },
   { key: 'report_ready', group: 'team', label: 'Interview report ready', to: 'Workspace owners and admins', when: 'A phone interview finishes and its report is written' },
+  { key: 'ai_key_failed', group: 'team', label: 'Your own AI key stopped working', to: 'Workspace owners and admins', when: 'The workspace\'s own AI model fails during a call or screening, and Pratibha\'s model took over (at most once a day)' },
   { key: 'quota_warning', group: 'team', label: 'Interview minutes running low', to: 'Workspace owners and admins', when: 'Usage passes the warning level, and again when minutes run out' },
   { key: 'weekly_summary', group: 'team', label: 'Weekly summary', to: 'Workspace owners and admins', when: 'Every Monday morning (India time)' },
 

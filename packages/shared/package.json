@@ -14,6 +14,10 @@
       "import": "./dist/crypto.js",
       "types": "./dist/crypto.d.ts"
     },
+    "./ai": {
+      "import": "./dist/ai.js",
+      "types": "./dist/ai.d.ts"
+    },
     "./limits": {
       "import": "./dist/limits.js",
       "types": "./dist/limits.d.ts"

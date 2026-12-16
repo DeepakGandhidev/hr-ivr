@@ -42,7 +42,8 @@ export async function middleware(request: NextRequest) {
   const tenantSlug = tenantSlugFromPath;
 
   if (!tenantSlug || !/^[a-z0-9-]+$/.test(tenantSlug)) {
-    return NextResponse.json({ error: "Invalid or missing tenant" }, { status: 400 });
+    // Not a workspace address (e.g. /Some_Page): a missing page.
+    return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
 
   response.headers.set("x-tenant-slug", tenantSlug);

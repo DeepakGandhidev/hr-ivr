@@ -29,3 +29,26 @@ describe('an answer that trails off', () => {
     expect(soundsUnfinished('No that is all thank you.')).toBe(false);
   });
 });
+
+import { isFragment, isLikelyNoise } from '../src/utils/overlap.js';
+
+describe('noise and fragments (18 Dec test calls)', () => {
+  it('treats a word in another script, or bare punctuation, as noise', () => {
+    expect(isLikelyNoise('ହୁଁ।')).toBe(true);
+    expect(isLikelyNoise('. . ')).toBe(true);
+    expect(isLikelyNoise('হ্যাঁ')).toBe(true);
+    expect(isLikelyNoise('हाँ जी')).toBe(false);
+    expect(isLikelyNoise('Android')).toBe(false);
+    expect(isLikelyNoise('50-50.')).toBe(false);
+  });
+
+  it('knows "Sure", "hmm" and a lone "I" are not answers yet, but a real short answer is', () => {
+    expect(isFragment('Sure')).toBe(true);
+    expect(isFragment('. . hmm')).toBe(true);
+    expect(isFragment('I')).toBe(true);
+    expect(isFragment('Android')).toBe(false);
+    expect(isFragment('LinkedIn')).toBe(false);
+    expect(isFragment('Not yet.')).toBe(false);
+    expect(isFragment('I built it myself.')).toBe(false);
+  });
+});

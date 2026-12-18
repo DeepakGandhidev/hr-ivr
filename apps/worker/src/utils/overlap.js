@@ -38,3 +38,32 @@ export function soundsUnfinished(text) {
   if (!t || /[?？]$/.test(t)) return false;
   return /(,|\.\.\.|…)$/.test(t) || TRAILING.test(t);
 }
+
+// Calls run in English, Hindi or Hinglish: Latin or Devanagari letters. On a
+// noisy line the recogniser (language "auto") turns hiss into a word of Odia,
+// Bengali or Tamil ("ହୁଁ।" on 18 Dec), and she took it as an answer and moved on.
+const OTHER_SCRIPT = /[\u0980-\u0DFF\u0600-\u06FF\u0E00-\u0E7F]/u;
+// Devanagari letters, not its danda (।), which other Indic scripts use too.
+const OUR_SCRIPT = /[A-Za-z\u0900-\u0963\u0966-\u097F]/u;
+
+/** A final transcript that is line noise rather than speech: punctuation only, or a few words in a script the call is not in. */
+export function isLikelyNoise(text) {
+  const w = words(text);
+  if (w.length === 0) return true;
+  const t = String(text);
+  return w.length <= 4 && OTHER_SCRIPT.test(t) && !OUR_SCRIPT.test(t);
+}
+
+/**
+ * Not yet an answer: "Sure", "Okay", "Hmm", or a lone "I" / "so" - the sound
+ * of someone about to start, or noise heard as a word. On 18 Dec "Sure" to an
+ * open question got "I see. Let's move on."
+ */
+export function isFragment(text) {
+  return isBackchannel(text) || (wordCount(text) <= 2 && soundsUnfinished(text));
+}
+
+/** What the model is told when only a fragment was heard and then nothing. */
+export const FRAGMENT_NOTE =
+  '[Only this short reply was heard, then silence. If your last question needs more than a yes or no, it has not been answered yet: ' +
+  'invite them to go ahead and take their time, or ask it again in simpler words. Do not move on to the next question.]';

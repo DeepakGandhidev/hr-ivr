@@ -129,3 +129,45 @@ describe('an answer that trails off', () => {
     await call.whenIdle();
   });
 });
+
+describe('background noise mid-question (18 Dec)', () => {
+  it('never answers noise heard as a word in another script', async () => {
+    const { call, stt, turns, events } = await build(async () => {});
+    stt.say('ହୁଁ।');
+    await call.whenIdle();
+    expect(turns).toHaveLength(0);
+    expect(events.some(e => e.kind === 'caller.noise_ignored')).toBe(true);
+  });
+
+  it('waits after "Sure" and answers the real answer that follows', async () => {
+    await startSettings({ app: 'worker', load: async () => [{ key: 'calls.fragment_hold_ms', value: 60 }], logger: quiet, intervalMs: 1e9 });
+    const { call, stt, turns } = await build(async () => {});
+    stt.say('Sure');
+    await new Promise(r => setTimeout(r, 15));
+    expect(turns).toHaveLength(0);
+    stt.say('The report query was doing a full table scan, so I added a composite index.');
+    await call.whenIdle();
+    expect(turns).toHaveLength(1);
+    expect(turns[0].at(-1)).toBe('Sure The report query was doing a full table scan, so I added a composite index.');
+  });
+
+  it('tells her it was only "Sure" when nothing more comes, so she does not move on', async () => {
+    await startSettings({ app: 'worker', load: async () => [{ key: 'calls.fragment_hold_ms', value: 30 }], logger: quiet, intervalMs: 1e9 });
+    const { call, stt, turns, events } = await build(async () => {});
+    stt.say('Sure');
+    await call.whenIdle();
+    expect(turns).toHaveLength(1);
+    expect(turns[0].at(-1)).toMatch(/^Sure \[Only this short reply was heard/);
+    expect(events.find(e => e.kind === 'caller').text).toBe('Sure');
+  });
+
+  it('still takes "Yes" straight away during consent', async () => {
+    const { call, stt, turns } = await build(async () => {}, STATES.CONSENT_RECORDING);
+    stt.say('Yes');
+    await new Promise(r => setImmediate(r));
+    expect(turns).toHaveLength(1);
+    expect(turns[0].at(-1)).toBe('Yes');
+    await call.whenIdle();
+  });
+});
+

@@ -8,7 +8,7 @@ import { makeDisclosure } from './screening.js';
 import { aiStep, scriptLine } from './toolExecutor.js';
 import { toSpeech, splitSentences } from '../utils/speech.js';
 import { truncateToHeard } from './history.js';
-import { isBackchannel, soundsUnfinished, wordCount } from '../utils/overlap.js';
+import { FRAGMENT_NOTE, isBackchannel, isFragment, isLikelyNoise, soundsUnfinished, wordCount } from '../utils/overlap.js';
 import {
   lookupCandidateByPhone,
   recordInterviewCall,
@@ -332,6 +332,12 @@ export class CallSession {
     const utterance = String(text ?? '').trim();
     if (!utterance) return;
 
+    // Background noise heard as a word: written down for debugging, never answered.
+    if (!this.session.listenOnly && isLikelyNoise(utterance)) {
+      this.session.transcript?.record('caller.noise_ignored', { text: utterance });
+      return;
+    }
+
     this.lastVoiceAt = Date.now();
     this.turnStartedAt = Date.now();
     this.turnAudioReported = false;
@@ -367,13 +373,21 @@ export class CallSession {
 
     // An answer that stops on "and", "so", "uh"... is a pause. Give them a
     // moment to go on before she replies over the rest of it.
+    // Only "Sure" / "Okay" / "I..." so far: they are about to answer, or it was
+    // noise. Wait longer for the real answer before she says anything.
+    const sofar = this.pending.join(' ');
+    if (this.#holdsAnswers() && setting('calls.fragment_hold_ms') > 0 && isFragment(sofar)) {
+      this.#hold(setting('calls.fragment_hold_ms'));
+      return;
+    }
     if (this.#holdsAnswers() && setting('calls.unfinished_hold_ms') > 0 && soundsUnfinished(utterance)) {
-      this.#hold();
+      this.#hold(setting('calls.unfinished_hold_ms'));
       return;
     }
     if (this.holdTimer) {
       clearTimeout(this.holdTimer);
       this.holdTimer = null;
+      this.holdMs = null;
     }
     this.#pump();
   }
@@ -397,13 +411,15 @@ export class CallSession {
   }
 
   /** Wait (again) for the rest of an answer, then reply to all of it. */
-  #hold() {
+  #hold(ms = this.holdMs ?? setting('calls.unfinished_hold_ms')) {
     if (this.holdTimer) clearTimeout(this.holdTimer);
+    this.holdMs = ms;
     this.holdTimer = setTimeout(() => {
       this.holdTimer = null;
+      this.holdMs = null;
       this.session.transcript?.record('caller.hold_released', {});
       this.#pump();
-    }, setting('calls.unfinished_hold_ms'));
+    }, ms);
   }
 
   /**
@@ -445,9 +461,15 @@ export class CallSession {
       return;
     }
 
-    const utterance = this.pending.length ? this.pending.join(' ').trim() : null;
+    let utterance = this.pending.length ? this.pending.join(' ').trim() : null;
     this.pending = [];
     if (!initial && !utterance) return;
+    // Still only "Sure" or "Hmm" after waiting: say so, so she does not take it
+    // as the answer and move on. The transcript keeps just what was said.
+    if (utterance && this.#holdsAnswers() && isFragment(utterance)) {
+      this.session.transcript?.record('caller.fragment_only', { text: utterance });
+      utterance = `${utterance} ${FRAGMENT_NOTE}`;
+    }
 
     this.turnRunning = true;
     this.currentTurn = Promise.resolve(this.#turn(utterance))

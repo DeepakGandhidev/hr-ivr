@@ -29,3 +29,44 @@ describe('an answer that trails off', () => {
     expect(soundsUnfinished('No that is all thank you.')).toBe(false);
   });
 });
+
+import { isAck, isFiller, isHello, isLikelyNoise, isRealSpeech } from '../src/utils/overlap.js';
+
+describe('noise, fillers and short replies (18 Dec test calls)', () => {
+  it('treats a word in another script, or bare punctuation, as noise', () => {
+    expect(isLikelyNoise('ହୁଁ।')).toBe(true);
+    expect(isLikelyNoise('. . ')).toBe(true);
+    expect(isLikelyNoise('হ্যাঁ')).toBe(true);
+    expect(isLikelyNoise('हाँ जी')).toBe(false);
+    expect(isLikelyNoise('Android')).toBe(false);
+    expect(isLikelyNoise('50-50.')).toBe(false);
+  });
+
+  it('knows a thinking sound from an answer', () => {
+    expect(isFiller('uh')).toBe(true);
+    expect(isFiller('. . hmm')).toBe(true);
+    expect(isFiller('I')).toBe(true);
+    expect(isFiller('Yes')).toBe(false);
+    expect(isFiller('Android')).toBe(false);
+    expect(isFiller('I built it myself.')).toBe(false);
+  });
+
+  it('tells a bare "Yes" / "Sure" apart, and "Hello? hello"', () => {
+    expect(isAck('Sure')).toBe(true);
+    expect(isAck('Yes Ma\'am')).toBe(false);
+    expect(isAck('haan ji')).toBe(true);
+    expect(isAck('Hmm')).toBe(false);
+    expect(isHello('Hello hello hello')).toBe(true);
+    expect(isHello('हेलो।')).toBe(true);
+    expect(isHello('Hello, I built the header component.')).toBe(false);
+  });
+
+  it('stops her only for real words, not "yeah", "hmm" or noise', () => {
+    expect(isRealSpeech('So I have')).toBe(true);
+    expect(isRealSpeech('Sorry can you repeat')).toBe(true);
+    expect(isRealSpeech('Hello')).toBe(true);
+    expect(isRealSpeech('yeah')).toBe(false);
+    expect(isRealSpeech('hmm')).toBe(false);
+    expect(isRealSpeech('ହୁଁ')).toBe(false);
+  });
+});

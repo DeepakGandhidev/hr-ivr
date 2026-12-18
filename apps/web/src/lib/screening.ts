@@ -1,12 +1,10 @@
 import { DEFAULT_SCREENING_THRESHOLD, ValidationError } from "@pratibha/shared";
+import { aiComplete } from "@/lib/ai-model";
 import {
   estimateCostUsd,
   extractText,
   isMockMode,
-  llmClient,
-  llmModel,
   renderTemplate,
-  thinkingFor,
 } from "@/lib/llm";
 
 export interface ScreeningInput {
@@ -17,6 +15,8 @@ export interface ScreeningInput {
   goodToHaves: string[];
   cvParsed: Record<string, unknown> | null;
   threshold?: number;
+  /** Whose own AI model to use, if it brought one. */
+  tenantId?: string | null;
 }
 
 export interface ScreeningResult {
@@ -51,13 +51,11 @@ export async function runCvScreening(input: ScreeningInput): Promise<ScreeningRe
     threshold: String(threshold),
   });
 
-  const model = llmModel();
-  const response = await llmClient().messages.create({
-    model,
-    max_tokens: 1024,
-    ...thinkingFor(model),
+  const { response, model } = await aiComplete({
+    tenantId: input.tenantId,
+    maxTokens: 1024,
     messages: [{ role: "user", content: prompt }],
-  } as any);
+  });
 
   const text = extractText(response.content);
 

@@ -1,4 +1,6 @@
-import { redirect } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
+import { Suspense } from "react";
+import RouteMotion from "@/components/RouteMotion";
 import { adminPrisma } from "@pratibha/prisma";
 import { createClient } from "@/lib/supabase/server";
 import { PAUSED_STATUSES, workspacePausedNotice } from "@/lib/authz";
@@ -20,6 +22,11 @@ interface TenantLayoutProps {
 
 export default async function TenantLayout({ children, params }: TenantLayoutProps) {
   const { tenant } = params;
+  // An address that is no workspace at all is a missing page, not a sign-in:
+  // search engines must see a 404 for pratibha.tech/anything-made-up.
+  const exists = await adminPrisma.tenant.findUnique({ where: { slug: tenant }, select: { id: true } });
+  if (!exists) notFound();
+
   const supabase = createClient();
   const { data: { user } } = await supabase.auth.getUser();
 
@@ -72,9 +79,10 @@ export default async function TenantLayout({ children, params }: TenantLayoutPro
   return (
     // The admin panel's wording for every client screen in the portal.
     <CopyProvider copy={copyFor(PORTAL_COPY_PREFIXES)}>
+      <Suspense fallback={null}><RouteMotion /></Suspense>
       <div className="shell">
         <TenantNav tenant={tenant} />
-        <main className="content">{children}</main>
+        <main className="content route-in">{children}</main>
       </div>
       {saarthiChat}
     </CopyProvider>

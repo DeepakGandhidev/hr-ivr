@@ -552,6 +552,7 @@ model Tenant {
   auditLogs          AuditLog[]
 
   @@map("tenants")
+  aiConfig    TenantAiConfig?
 }
 
 enum UserRole {
@@ -1747,4 +1748,27 @@ model Enquiry {
   @@index([createdAt])
   @@index([email])
   @@map("enquiries")
+}
+
+/// A workspace's own AI provider, model and key. The key is sealed with
+/// EMAIL_SECRET_KEY; only the last four characters are kept in the clear.
+model TenantAiConfig {
+  tenantId          String    @id @map("tenant_id")
+  provider          String
+  model             String
+  apiKeySealed      String    @map("api_key_sealed")
+  keyLast4          String    @map("key_last4")
+  enabled           Boolean   @default(false)
+  lastTestAt        DateTime? @map("last_test_at")
+  lastTestOk        Boolean?  @map("last_test_ok")
+  lastTestMs        Int?      @map("last_test_ms")
+  lastError         String?   @map("last_error")
+  lastFailedAt      DateTime? @map("last_failed_at")
+  failureNotifiedAt DateTime? @map("failure_notified_at")
+  updatedById       String?   @map("updated_by_id")
+  createdAt         DateTime  @default(now()) @map("created_at")
+  updatedAt         DateTime  @updatedAt @map("updated_at")
+  tenant            Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@map("tenant_ai_configs")
 }

@@ -7,7 +7,9 @@ import { NARRATION_GUARD, narrationFilter } from '../utils/narration.js';
 import { isAffirmative, isNegative } from '../utils/consent.js';
 import { cvList } from './cv.js';
 import { assembleInterviewPrompt, interviewOptionsFrom } from '@pratibha/shared';
-import { liveAnthropicClient } from './anthropicClient.js';
+import { liveAnthropicClient, aiClient, aiTargetFor } from './anthropicClient.js';
+import { requestExtras } from '@pratibha/shared/ai';
+import { noteOwnModelFailure } from '../notify/aiKeyFailed.js';
 import { aiStep, interviewMinutes, languagesSpoken, scriptLine } from './toolExecutor.js';
 
 // Turns kept per call (calls.max_history_turns, 40 by default). A screening
@@ -50,6 +52,8 @@ export function closingMatcher(phrases) {
 }
 
 /** Whether `reply` is a spoken goodbye, by the phrases in force right now. */
+const CALL_BACK = /call (?:us |me )?back|better (?:connection|signal|network|line)|line (?:is|was|seems) (?:poor|bad|breaking|unclear|cutting)|cutting out|दोबारा कॉल|फिर से कॉल|बाद में कॉल/i;
+
 export function isClosingRemark(reply) {
   return closingMatcher(setting('calls.closing_phrases'))?.test(reply) ?? false;
 }
@@ -182,6 +186,25 @@ export class ScreeningAgent {
 
   set anthropic(client) {
     this.clientOverride = client;
+  }
+
+  /** Which model answers this turn, and the client to reach it. */
+  modelFor(session) {
+    if (this.clientOverride) {
+      const model = this.config.anthropic.model;
+      return { client: this.clientOverride, target: { providerId: /^claude-/.test(model) ? 'anthropic' : 'moonshot', protocol: 'anthropic', model, source: 'platform' } };
+    }
+    const target = aiTargetFor(session, 'call');
+    if (!target.model) target.model = this.config.anthropic.model;
+    return { client: aiClient(this.config, target, { bounded: true }), target };
+  }
+
+  /** The workspace's own model failed: the rest of this call uses the platform's. */
+  ownModelFailed(session, err, use) {
+    session.aiOwnFailed = true;
+    session.transcript?.record('model.fallback', { use, provider: session.aiConfig?.provider ?? null, error: String(err?.message ?? err).slice(0, 200) });
+    this.logger.warn({ sessionId: session.id, err: err?.message }, 'Own AI model failed; using the platform model');
+    void noteOwnModelFailure(session.tenant?.id, err, { logger: this.logger });
   }
 
   /**
@@ -332,8 +355,8 @@ TOOLS AVAILABLE TO YOU RIGHT NOW: ${this.tools.definitionsFor(session.state).map
     return false;
   }
 
-  async runTurn(session, speak, { depth = 0, spokenSoFar = false, signal } = {}) {
-    if (depth === 0 && (await this.advanceConsent(session, speak))) return;
+  async runTurn(session, speak, { depth = 0, spokenSoFar = false, signal, skipConsent = false } = {}) {
+    if (depth === 0 && !skipConsent && (await this.advanceConsent(session, speak))) return;
     const state = session.state;
     const tools = this.tools.definitionsFor(state);
 
@@ -365,32 +388,46 @@ TOOLS AVAILABLE TO YOU RIGHT NOW: ${this.tools.definitionsFor(session.state).map
       }
     };
 
-    const stream = this.anthropic.messages.stream({
-      model: this.config.anthropic.model,
-      max_tokens: setting('ai.call_max_tokens'),
-      ...samplingFor(this.config.anthropic.model, setting('ai.call_temperature')),
-      ...thinkingFor(this.config.anthropic.model),
-      system: this.buildSystemPrompt(session),
-      messages: this.buildMessages(session),
-      ...(tools.length ? { tools } : {}),
-      tool_choice: { type: 'auto', disable_parallel_tool_use: true }
-    }, signal ? { signal } : undefined);
+    const { client, target } = this.modelFor(session);
+    let response;
+    try {
+      const stream = client.messages.stream({
+        model: target.model,
+        max_tokens: setting('ai.call_max_tokens'),
+        ...(this.clientOverride
+          ? { ...samplingFor(target.model, setting('ai.call_temperature')), ...thinkingFor(target.model) }
+          : requestExtras(target, setting('ai.call_temperature'))),
+        system: this.buildSystemPrompt(session),
+        messages: this.buildMessages(session),
+        ...(tools.length ? { tools } : {}),
+        tool_choice: { type: 'auto', disable_parallel_tool_use: true }
+      }, signal ? { signal } : undefined);
 
-    for await (const event of stream) {
-      if (event.type !== 'content_block_delta' || event.delta?.type !== 'text_delta') continue;
-      if (firstTokenAt === null) {
-        firstTokenAt = Date.now();
-        // The only figure that says whether the model is the thing keeping the
-        // candidate waiting, as opposed to synthesis or the network.
-        session.transcript?.record('model.first_token', { latencyMs: firstTokenAt - started });
+      for await (const event of stream) {
+        if (event.type !== 'content_block_delta' || event.delta?.type !== 'text_delta') continue;
+        if (firstTokenAt === null) {
+          firstTokenAt = Date.now();
+          // The only figure that says whether the model is the thing keeping the
+          // candidate waiting, as opposed to synthesis or the network.
+          session.transcript?.record('model.first_token', { latencyMs: firstTokenAt - started });
+        }
+        buffer += event.delta.text;
+        release(false);
       }
-      buffer += event.delta.text;
-      release(false);
-    }
 
-    // Tool calls, usage and stop_reason come off the assembled message; only
-    // the text needed to be read early.
-    const response = await stream.finalMessage();
+      // Tool calls, usage and stop_reason come off the assembled message; only
+      // the text needed to be read early.
+      response = await stream.finalMessage();
+    } catch (err) {
+      // The workspace's own key failed before a word was said: the candidate
+      // must not notice. The same turn runs again on the platform's model.
+      const aborted = signal?.aborted || err?.name === 'AbortError' || err?.name === 'APIUserAbortError';
+      if (!aborted && target.source === 'tenant' && firstTokenAt === null) {
+        this.ownModelFailed(session, err, 'call');
+        return this.runTurn(session, speak, { depth, spokenSoFar, signal, skipConsent: true });
+      }
+      throw err;
+    }
     release(true);
     if (filter.dropped.length) {
       session.transcript?.record('narration.dropped', { text: filter.dropped.join(' ').slice(0, 1000) });
@@ -473,6 +510,14 @@ TOOLS AVAILABLE TO YOU RIGHT NOW: ${this.tools.definitionsFor(session.state).map
     // "thanks for your time so far - next, tell me...?" carries on.
     const farewellOnly = !toolUse && spoke && response.stop_reason === 'end_turn' &&
       isClosingRemark(reply) && !/[?？]/.test(reply);
+    // "Please call back from a better connection" is not the end of the
+    // interview: recorded as completed, the candidate who called back was told
+    // one was already on file (18 Dec).
+    if (farewellOnly && session.state === STATES.SCREEN && CALL_BACK.test(reply)) {
+      session.transcript?.record('interview.auto_close', { reason: 'asked_to_call_back', questionsAsked: session.questionsAsked });
+      session.finish(TERMINAL.CALL_BACK_LATER);
+      return;
+    }
     if (farewellOnly && session.state === STATES.SCREEN && session.questionsAsked > 0) {
       session.screeningFinished = true;
       session.transcript?.record('interview.auto_close', {

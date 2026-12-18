@@ -7,8 +7,10 @@ import { assertPhoneVerified, claimVerifiedOtp } from "@/lib/demo-otp";
 import { currentPlan, currentTrial } from "@/lib/pricing";
 import { ingestCvFile } from "@/lib/cv-intake";
 import { screenCandidate } from "@/lib/screen-candidate";
-import { extractText, isMockMode, llmClient, llmModel, renderTemplate, thinkingFor } from "@/lib/llm";
+import { extractText, isMockMode, renderTemplate } from "@/lib/llm";
+import { aiComplete } from "@/lib/ai-model";
 import { slugify } from "@/lib/slug";
+import { sendEmail } from "@/lib/email";
 
 /**
  * "Try a live demo" from the pratibha.tech homepage.
@@ -79,11 +81,8 @@ export async function suggestSkills(role: string): Promise<SkillSuggestion> {
   if (isMockMode()) {
     return { mustHaves: ["Communication", "Problem solving", `${role} fundamentals`], goodToHaves: ["Team leadership"] };
   }
-  const model = llmModel();
-  const response = await llmClient().messages.create({
-    model,
-    max_tokens: 400,
-    ...thinkingFor(model),
+  const { response } = await aiComplete({
+    maxTokens: 400,
     messages: [
       {
         role: "user",
@@ -94,8 +93,8 @@ export async function suggestSkills(role: string): Promise<SkillSuggestion> {
           `Each skill is 1 to 4 words. If the role text is not a real job title, reply {"mustHaves": [], "goodToHaves": []}.`,
       },
     ],
-  } as never) as unknown;
-  const text = extractText((response as { content: Parameters<typeof extractText>[0] }).content);
+  });
+  const text = extractText(response.content);
   try {
     const json = JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1));
     return { mustHaves: cleanList(json.mustHaves, 6), goodToHaves: cleanList(json.goodToHaves, 4) };
@@ -165,14 +164,11 @@ async function draftJd(input: DemoInput): Promise<string> {
   if (isMockMode() || !template) {
     return `## ${input.role}\n\n### Must-haves\n\n${input.mustHaves.map((s) => `- ${s}`).join("\n") || "- To be defined"}\n\n### Good to have\n\n${input.goodToHaves.map((s) => `- ${s}`).join("\n") || "- None"}`;
   }
-  const model = llmModel();
-  const response = await llmClient().messages.create({
-    model,
-    max_tokens: 2048,
-    ...thinkingFor(model),
+  const { response } = await aiComplete({
+    maxTokens: 2048,
     messages: [{ role: "user", content: renderTemplate(template.body, vars) }],
-  } as never) as unknown;
-  return extractText((response as { content: Parameters<typeof extractText>[0] }).content).trim();
+  });
+  return extractText(response.content).trim();
 }
 
 /**
@@ -272,7 +268,36 @@ export async function createDemo(input: DemoInput, ip: string | null) {
     });
   });
 
+  // The team hears of every booking, as with the contact form. Never blocks
+  // the visitor: the booking is saved and shown in the admin panel regardless.
+  void notifyDemoBooked(booking);
+
   return { token: booking.token, role: booking.roleTitle, jd: bodyMd };
+}
+
+async function notifyDemoBooked(b: { id: string; name: string; email: string; phone: string; company: string | null; roleTitle: string; mustHaves: unknown; goodToHaves: unknown }) {
+  const list = (v: unknown) => (Array.isArray(v) && v.length ? v.map(String).join(", ") : "None");
+  const body = [
+    "Someone booked a live demo call on pratibha.tech.",
+    "",
+    `Name: ${b.name}`,
+    `Email: ${b.email}`,
+    `Phone: ${b.phone}`,
+    `Company: ${b.company ?? "-"}`,
+    `Role they are hiring for: ${b.roleTitle}`,
+    `Must-haves: ${list(b.mustHaves)}`,
+    `Good to have: ${list(b.goodToHaves)}`,
+    "",
+    "The call, transcript and report appear under Demos in the admin panel.",
+  ].join("\n");
+  await sendEmail({
+    kind: "demo_booked",
+    to: settingText("brand.forms_email", "info@pratibha.tech"),
+    subject: `Live demo booked: ${b.name}${b.company ? ` · ${b.company}` : ""} · ${b.roleTitle}`,
+    body,
+    replyTo: b.email,
+    dedupeKey: `demo_booked:${b.id}`,
+  }).catch((err) => console.error("[demo] could not email the team", err));
 }
 
 async function bookingByToken(token: string) {

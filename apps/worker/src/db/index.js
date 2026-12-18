@@ -133,7 +133,7 @@ export async function lookupCandidateByPhone(phoneE164) {
   const candidates = await prisma.candidate.findMany({
     where: { phoneE164: normalized, ...ON_THE_LINE },
     include: {
-      tenant: true,
+      tenant: { include: { aiConfig: true } },
       job: { include: { callWindows: true } },
       shortlistItems: {
         include: {
@@ -199,7 +199,7 @@ export async function lookupCandidateByEmail(emailLike) {
   const candidates = await prisma.candidate.findMany({
     where: { id: { in: ids }, ...ON_THE_LINE },
     include: {
-      tenant: true,
+      tenant: { include: { aiConfig: true } },
       job: { include: { callWindows: true } },
       shortlistItems: {
         include: {

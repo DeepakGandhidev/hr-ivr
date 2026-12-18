@@ -21,6 +21,7 @@ import { COPY_SETTINGS } from './registry/copy.js';
 import { AI_STEP_SETTINGS } from './registry/aiSteps.js';
 import { EMAIL_SWITCH_SETTINGS } from './registry/emails.js';
 import { WHATSAPP_SETTINGS, WHATSAPP_SWITCH_SETTINGS } from './registry/whatsapp.js';
+import { AI_PROVIDERS } from './aiCatalog.js';
 
 export type SettingType =
   | 'int'
@@ -108,6 +109,11 @@ const GATE_OPTIONS: SettingOption[] = [
   { value: 'scale', label: 'Scale only' },
 ];
 
+const AI_PROVIDER_OPTIONS: SettingOption[] = [
+  { value: '', label: 'As set under Integrations (AI endpoint and key)' },
+  ...AI_PROVIDERS.map((p) => ({ value: p.id, label: p.label })),
+];
+
 const W: SettingApp[] = ['web'];
 const K: SettingApp[] = ['worker'];
 const WK: SettingApp[] = ['web', 'worker'];
@@ -134,6 +140,8 @@ const CORE_SETTINGS: SettingDef[] = [
   { key: 'calls.max_tool_chain', group: 'calls', section: 'Conversation', label: 'Actions per caller turn before escalating', type: 'int', default: 4, min: 1, max: 12, applies: 'next_call', apps: K },
   { key: 'calls.closing_phrases', group: 'calls', section: 'Conversation', label: 'Goodbye phrases that end the call', type: 'list', default: ['have a good day', 'have a great day', 'have a nice day', 'have a good evening', 'have a great evening', 'have a nice evening', 'have a good one', 'have a great one', 'have a nice one', 'thank you for your time', 'thanks for your time', "that's all for now", 'goodbye', 'good bye', 'take care', 'dhanyavaad', 'dhanyawad', 'shukriya', 'alvida', 'अलविदा', 'शुभ दिन', 'शुभकामनाएं', 'शुभकामनाएँ', 'धन्यवाद', 'bye bye', 'bye'], applies: 'next_call', apps: K, maxLength: 80, help: 'Backstop if the AI says goodbye but forgets to hang up. Only used in the candidate questions stage.' },
   { key: 'calls.unfinished_hold_ms', group: 'calls', section: 'Conversation', label: 'Wait when an answer trails off', type: 'int', default: 1500, min: 0, max: 5000, unit: 'ms', applies: 'next_call', apps: K, help: 'When an answer stops on "and", "so", "uh"..., she waits this long for the rest before replying. 0 turns it off.' },
+  { key: 'calls.fragment_hold_ms', group: 'calls', section: 'Conversation', label: 'Wait after only "hmm" / "uh"', type: 'int', default: 2000, min: 0, max: 6000, unit: 'ms', applies: 'next_call', apps: K, help: 'During the questions, a reply of just "hmm", "uh" or "I..." is someone about to answer, or background noise. She waits this long for the real answer, then says only "take your time" instead of moving on. 0 turns it off.' },
+  { key: 'calls.barge_in_on_words', group: 'calls', section: 'Conversation', label: 'Stop talking only when the candidate says words', type: 'bool', default: true, applies: 'next_call', apps: K, help: 'On: she stops when the speech recogniser hears real words, so a cough, horn or TV no longer cuts her off mid-question. Off: any loud sound stops her (the old behaviour).' },
   { key: 'interview.role_intro_seconds', group: 'calls', section: 'Interview plan estimate', label: 'Role introduction', type: 'int', default: 30, min: 5, max: 600, unit: 's', applies: 'live', apps: W },
   { key: 'interview.screener_seconds', group: 'calls', section: 'Interview plan estimate', label: 'Per screener question', type: 'int', default: 30, min: 5, max: 300, unit: 's', applies: 'live', apps: W },
   { key: 'interview.custom_question_seconds', group: 'calls', section: 'Interview plan estimate', label: 'Per custom question', type: 'int', default: 60, min: 5, max: 600, unit: 's', applies: 'live', apps: W },
@@ -190,14 +198,17 @@ const CORE_SETTINGS: SettingDef[] = [
   { key: 'scripts.technical_failure_hinglish', group: 'scripts', section: 'In Hindi and Hinglish', label: "Technical failure (Hinglish)", type: 'textarea', default: "Sorry, meri taraf kuch problem aa rahi hai. Please dobara call kijiye, main team ko bata dungi.", applies: 'next_call', apps: K, maxLength: 600 },
 
   // ---------------------------------------------------------------- ai
+  { key: 'ai.call_provider', group: 'ai', section: 'Live calls', label: 'Provider on the call', type: 'select', default: '', options: AI_PROVIDER_OPTIONS, applies: 'next_call', apps: ['worker', 'admin'], help: 'Easiest from the AI models page, which tests the key first.' },
   { key: 'ai.call_model', group: 'ai', section: 'Live calls', label: 'Model on the call', type: 'text', default: 'claude-haiku-4-5', env: 'ANTHROPIC_MODEL', applies: 'next_call', apps: K, maxLength: 100, help: 'Fast matters more than clever: it picks the next question.' },
   { key: 'ai.call_timeout_ms', group: 'ai', section: 'Live calls', label: 'Give up on a turn after', type: 'int', default: 12000, min: 2000, max: 60000, unit: 'ms', env: 'ANTHROPIC_TIMEOUT_MS', applies: 'next_call', apps: K },
   { key: 'ai.call_max_retries', group: 'ai', section: 'Live calls', label: 'Retries per turn', type: 'int', default: 1, min: 0, max: 3, env: 'ANTHROPIC_MAX_RETRIES', applies: 'next_call', apps: K },
   { key: 'ai.call_max_tokens', group: 'ai', section: 'Live calls', label: 'Max tokens per turn', type: 'int', default: 600, min: 100, max: 4000, applies: 'next_call', apps: K },
   { key: 'ai.call_temperature', group: 'ai', section: 'Live calls', label: 'Temperature on the call', type: 'decimal', default: 0.3, min: 0, max: 1, applies: 'next_call', apps: K },
+  { key: 'ai.analysis_provider', group: 'ai', section: 'Reports', label: 'Provider for the post-call report', type: 'select', default: '', options: AI_PROVIDER_OPTIONS, applies: 'live', apps: ['worker', 'admin'] },
   { key: 'ai.analysis_model', group: 'ai', section: 'Reports', label: 'Model for the post-call report', type: 'text', default: 'claude-opus-5', env: 'ANTHROPIC_ANALYSIS_MODEL', applies: 'live', apps: K, maxLength: 100 },
   { key: 'ai.analysis_max_tokens', group: 'ai', section: 'Reports', label: 'Max tokens for a report', type: 'int', default: 16000, min: 1000, max: 64000, applies: 'live', apps: K },
   { key: 'ai.analysis_temperature', group: 'ai', section: 'Reports', label: 'Temperature for reports', type: 'decimal', default: 0, min: 0, max: 1, applies: 'live', apps: K },
+  { key: 'ai.portal_provider', group: 'ai', section: 'Portal (screening, job descriptions)', label: 'Provider in the portal', type: 'select', default: '', options: AI_PROVIDER_OPTIONS, applies: 'live', apps: ['web', 'worker', 'admin'] },
   { key: 'ai.portal_model', group: 'ai', section: 'Portal (screening, job descriptions)', label: 'Model in the portal', type: 'text', default: 'kimi-k2.6', env: 'ANTHROPIC_MODEL', applies: 'live', apps: W, maxLength: 100, help: 'Shares ANTHROPIC_MODEL with the worker in .env; set here to choose separately.' },
   { key: 'ai.screening_max_tokens', group: 'ai', section: 'Portal (screening, job descriptions)', label: 'Max tokens for CV screening', type: 'int', default: 1024, min: 200, max: 8000, applies: 'live', apps: WK },
   { key: 'ai.screening_temperature', group: 'ai', section: 'Portal (screening, job descriptions)', label: 'Temperature for CV screening', type: 'decimal', default: 0.2, min: 0, max: 1, applies: 'live', apps: K },
@@ -289,6 +300,7 @@ const CORE_SETTINGS: SettingDef[] = [
   { key: 'brand.site_title', group: 'brand', section: 'Product', label: 'Browser title', type: 'text', default: 'Pratibha — AI Hiring Agent', applies: 'restart', apps: W, maxLength: 100, help: 'Pages built ahead of time keep the old title until the next deploy.' },
   { key: 'brand.site_description', group: 'brand', section: 'Product', label: 'Site description', type: 'text', default: 'Screen and interview candidates automatically, from application to shortlist.', applies: 'restart', apps: W, maxLength: 300, help: 'Pages built ahead of time keep the old description until the next deploy.' },
   { key: 'brand.support_email', group: 'brand', section: 'Contact', label: 'Support email', type: 'text', default: 'start@pratibha.tech', applies: 'live', apps: ['web', 'admin'], maxLength: 120, help: 'Shown on paused workspaces, payment problems and data requests.' },
+  { key: 'brand.forms_email', group: 'brand', section: 'Contact', label: 'Website forms go to', type: 'text', default: 'info@pratibha.tech', applies: 'live', apps: ['web', 'admin'], maxLength: 120, help: 'Every contact-form enquiry and every live-demo booking from pratibha.tech is emailed here.' },
   { key: 'brand.app_url', group: 'brand', section: 'URLs', label: 'Portal URL', type: 'text', default: 'https://pratibha.tech', env: 'NEXT_PUBLIC_APP_URL', applies: 'live', apps: WK, maxLength: 200, ownerOnly: true, help: 'Used in links in emails (including the call line’s) and payment redirects. Must match the OAuth redirect URIs.' },
   { key: 'brand.public_base_url', group: 'brand', section: 'URLs', label: 'Public base URL (worker and logos)', type: 'text', default: 'https://hiring.promonkey.tech', env: 'PUBLIC_BASE_URL', applies: 'live', apps: WK, maxLength: 200, ownerOnly: true },
   { key: 'brand.public_ws_url', group: 'brand', section: 'URLs', label: 'Call audio stream URL', type: 'text', default: 'wss://hiring.promonkey.tech/pratibha/stream', env: 'PUBLIC_WS_URL', applies: 'next_call', apps: K, maxLength: 200, ownerOnly: true, help: 'Must be wss:// for a real number.' },
@@ -322,6 +334,13 @@ const CORE_SETTINGS: SettingDef[] = [
 
   // ---------------------------------------------------------------- integrations
   { key: 'integrations.anthropic_api_key', group: 'integrations', section: 'AI', label: 'AI API key', type: 'secret', default: null, env: 'ANTHROPIC_API_KEY', applies: 'next_call', apps: WK },
+  { key: 'integrations.ai_key_moonshot', group: 'integrations', section: 'AI', label: 'Kimi (Moonshot) API key', type: 'secret', default: null, applies: 'next_call', apps: ['web', 'worker', 'admin'] },
+  { key: 'integrations.ai_key_anthropic', group: 'integrations', section: 'AI', label: 'Claude (Anthropic) API key', type: 'secret', default: null, applies: 'next_call', apps: ['web', 'worker', 'admin'] },
+  { key: 'integrations.ai_key_openai', group: 'integrations', section: 'AI', label: 'OpenAI API key', type: 'secret', default: null, applies: 'next_call', apps: ['web', 'worker', 'admin'] },
+  { key: 'integrations.ai_key_gemini', group: 'integrations', section: 'AI', label: 'Google Gemini API key', type: 'secret', default: null, applies: 'next_call', apps: ['web', 'worker', 'admin'] },
+  { key: 'integrations.ai_key_deepseek', group: 'integrations', section: 'AI', label: 'DeepSeek API key', type: 'secret', default: null, applies: 'next_call', apps: ['web', 'worker', 'admin'] },
+  { key: 'integrations.ai_key_zai', group: 'integrations', section: 'AI', label: 'GLM (Z.ai) API key', type: 'secret', default: null, applies: 'next_call', apps: ['web', 'worker', 'admin'] },
+  { key: 'integrations.ai_key_minimax', group: 'integrations', section: 'AI', label: 'MiniMax API key', type: 'secret', default: null, applies: 'next_call', apps: ['web', 'worker', 'admin'] },
   { key: 'integrations.anthropic_base_url', group: 'integrations', section: 'AI', label: 'AI endpoint', type: 'text', default: '', env: 'ANTHROPIC_BASE_URL', applies: 'next_call', apps: WK, maxLength: 200, ownerOnly: true, help: 'Empty = api.anthropic.com. The key must belong to this endpoint.' },
   { key: 'integrations.sarvam_api_key', group: 'integrations', section: 'Voice', label: 'Sarvam API key', type: 'secret', default: null, env: 'SARVAM_API_KEY', applies: 'next_call', apps: K },
   { key: 'integrations.elevenlabs_api_key', group: 'integrations', section: 'Voice', label: 'ElevenLabs API key', type: 'secret', default: null, env: 'ELEVENLABS_API_KEY', applies: 'next_call', apps: K },

@@ -2,14 +2,8 @@ import { NextRequest } from "next/server";
 import { Action, NotFoundError } from "@pratibha/shared";
 import { authorizeTenant } from "@/lib/authz";
 import { handleApi } from "@/lib/api-errors";
-import {
-  extractText,
-  isMockMode,
-  llmClient,
-  llmModel,
-  renderTemplate,
-  thinkingFor,
-} from "@/lib/llm";
+import { extractText, isMockMode, renderTemplate } from "@/lib/llm";
+import { aiComplete } from "@/lib/ai-model";
 
 /**
  * §5 Stage 3: draft the JD from the structured role brief using the
@@ -26,7 +20,7 @@ export async function POST(
     const body = await request.json().catch(() => ({}));
     const notes = typeof body?.notes === "string" ? body.notes : "";
 
-    const { tx } = await authorizeTenant(tenant, Action.jobUpdate);
+    const { ctx, tx } = await authorizeTenant(tenant, Action.jobUpdate);
 
     // 1. Read the brief and the prompt template.
     const { job, promptBody } = await tx(async (db) => {
@@ -63,7 +57,7 @@ export async function POST(
     //    interactive-transaction timeout.
     const bodyMd = isMockMode()
       ? mockJd(job.title, vars.location, vars.experienceRange, job.salaryBand, mustHaves, goodToHaves)
-      : await generateJd(renderTemplate(promptBody, vars));
+      : await generateJd(renderTemplate(promptBody, vars), ctx.tenant.id);
 
     // 3. Save as a new unapproved version. Gate G1 stays a separate action.
     return tx(async (db) => {
@@ -86,14 +80,12 @@ export async function POST(
   });
 }
 
-async function generateJd(prompt: string): Promise<string> {
-  const model = llmModel();
-  const response = await llmClient().messages.create({
-    model,
-    max_tokens: 2048,
-    ...thinkingFor(model),
+async function generateJd(prompt: string, tenantId: string): Promise<string> {
+  const { response } = await aiComplete({
+    tenantId,
+    maxTokens: 2048,
     messages: [{ role: "user", content: prompt }],
-  } as any);
+  });
   return extractText(response.content).trim();
 }
 

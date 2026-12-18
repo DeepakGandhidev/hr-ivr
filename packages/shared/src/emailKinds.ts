@@ -40,6 +40,7 @@ export const EMAIL_KINDS: EmailKind[] = [
   // Team
   { key: 'shortlist_ready', group: 'team', label: 'Candidate suggested for the shortlist', to: 'Workspace owners and admins', when: 'A screened CV scores above the threshold' },
   { key: 'report_ready', group: 'team', label: 'Interview report ready', to: 'Workspace owners and admins', when: 'A phone interview finishes and its report is written' },
+  { key: 'ai_key_failed', group: 'team', label: 'Your own AI key stopped working', to: 'Workspace owners and admins', when: 'The workspace\'s own AI model fails during a call or screening, and Pratibha\'s model took over (at most once a day)' },
   { key: 'quota_warning', group: 'team', label: 'Interview minutes running low', to: 'Workspace owners and admins', when: 'Usage passes the warning level, and again when minutes run out' },
   { key: 'weekly_summary', group: 'team', label: 'Weekly summary', to: 'Workspace owners and admins', when: 'Every Monday morning (India time)' },
 
@@ -58,7 +59,8 @@ export const EMAIL_KINDS: EmailKind[] = [
   { key: 'member_password_reset', group: 'admin', label: 'Reset your password (from an admin)', to: 'The member', when: 'An admin sends a member a password reset', required: true },
   { key: 'member_change_notice', group: 'admin', label: 'Member changes', to: 'Workspace owner', when: 'An admin resets, removes or changes the role of a member, or transfers ownership' },
   { key: 'admin_invite', group: 'admin', label: 'Admin panel invite', to: 'New admin', when: 'An Owner invites someone to the admin team', required: true },
-  { key: 'enquiry_received', group: 'admin', label: 'New website enquiry', to: 'The team inbox (Contact email)', when: 'Someone sends the contact form on pratibha.tech' },
+  { key: 'enquiry_received', group: 'admin', label: 'New website enquiry', to: 'Website forms inbox (info@pratibha.tech)', when: 'Someone sends the contact form on pratibha.tech' },
+  { key: 'demo_booked', group: 'admin', label: 'New live demo booked', to: 'Website forms inbox (info@pratibha.tech)', when: 'Someone books a live demo call on pratibha.tech' },
   { key: 'test', group: 'admin', label: 'Test email', to: 'You', when: 'You click Send a test email', required: true },
 ];
 

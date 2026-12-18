@@ -52,6 +52,12 @@ function duration(start: string, end: string | null) {
 
 const isoDay = (d: Date) => d.toISOString().slice(0, 10);
 
+/** "unknown_caller" -> "Unknown caller". */
+function statusLabel(s: string) {
+  const words = s.replace(/_/g, " ");
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
 export default function CallsPage({ params }: { params: { tenant: string } }) {
   const { tenant } = params;
   const t = useCopy();
@@ -165,7 +171,7 @@ export default function CallsPage({ params }: { params: { tenant: string } }) {
             <div className="subtle">Status</div>
             <select value={status} onChange={(e) => setStatus(e.target.value)}>
               <option value="">All outcomes</option>
-              {STATUSES.map((s) => <option key={s} value={s}>{s.replace(/_/g, " ")}</option>)}
+              {STATUSES.map((s) => <option key={s} value={s}>{statusLabel(s)}</option>)}
             </select>
           </label>
           <button
@@ -214,7 +220,7 @@ export default function CallsPage({ params }: { params: { tenant: string } }) {
                     <td>{c.language ? LANGUAGES[c.language] ?? c.language : "—"}</td>
                     <td>
                       <span className={`pill ${pillFor(c.status)}`}>
-                        {c.status ? c.status.replace(/_/g, " ") : "in progress"}
+                        {c.status ? statusLabel(c.status) : "In progress"}
                       </span>
                     </td>
                     <td>

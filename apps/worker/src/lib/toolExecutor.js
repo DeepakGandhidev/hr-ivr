@@ -95,6 +95,10 @@ function timesSaid(n) {
 }
 
 function attachCandidate(session, lookup) {
+    // The workspace's own AI model, if it brought one. Kept off session.tenant
+    // so the sealed key never rides along wherever the tenant is logged.
+    session.aiConfig = lookup.tenant?.aiConfig ?? null;
+    if (lookup.tenant) delete lookup.tenant.aiConfig;
   session.candidate = lookup.candidate;
   session.job = lookup.job;
   session.tenant = lookup.tenant;

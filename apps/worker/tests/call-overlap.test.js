@@ -139,29 +139,45 @@ describe('background noise mid-question (18 Dec)', () => {
     expect(events.some(e => e.kind === 'caller.noise_ignored')).toBe(true);
   });
 
-  it('waits after "Sure" and answers the real answer that follows', async () => {
+  it('waits after "Hmm" and answers the real answer that follows', async () => {
     await startSettings({ app: 'worker', load: async () => [{ key: 'calls.fragment_hold_ms', value: 60 }], logger: quiet, intervalMs: 1e9 });
     const { call, stt, turns } = await build(async () => {});
-    stt.say('Sure');
+    stt.say('Hmm');
     await new Promise(r => setTimeout(r, 15));
     expect(turns).toHaveLength(0);
     stt.say('The report query was doing a full table scan, so I added a composite index.');
     await call.whenIdle();
     expect(turns).toHaveLength(1);
-    expect(turns[0].at(-1)).toBe('Sure The report query was doing a full table scan, so I added a composite index.');
+    expect(turns[0].at(-1)).toBe('Hmm The report query was doing a full table scan, so I added a composite index.');
   });
 
-  it('tells her it was only "Sure" when nothing more comes, so she does not move on', async () => {
+  it('after only "uh" and silence, tells her it was a thinking sound', async () => {
     await startSettings({ app: 'worker', load: async () => [{ key: 'calls.fragment_hold_ms', value: 30 }], logger: quiet, intervalMs: 1e9 });
     const { call, stt, turns, events } = await build(async () => {});
-    stt.say('Sure');
+    stt.say('uh');
     await call.whenIdle();
     expect(turns).toHaveLength(1);
-    expect(turns[0].at(-1)).toMatch(/^Sure \[Only this short reply was heard/);
-    expect(events.find(e => e.kind === 'caller').text).toBe('Sure');
+    expect(turns[0].at(-1)).toMatch(/^uh \[Only a thinking sound was heard/);
+    expect(events.find(e => e.kind === 'caller').text).toBe('uh');
   });
 
-  it('still takes "Yes" straight away during consent', async () => {
+  it('answers a bare "Yes" at once (no silence), with a note for open questions', async () => {
+    const { call, stt, turns } = await build(async () => {});
+    stt.say('Yes');
+    await new Promise(r => setImmediate(r));
+    expect(turns).toHaveLength(1);
+    expect(turns[0].at(-1)).toMatch(/^Yes \[Only this short reply was heard/);
+    await call.whenIdle();
+  });
+
+  it('on "Hello hello" she is told to say the question again, not to ask them to call back', async () => {
+    const { call, stt, turns } = await build(async () => {});
+    stt.say('Hello hello hello');
+    await call.whenIdle();
+    expect(turns[0].at(-1)).toMatch(/Do not say the line is bad/);
+  });
+
+  it('still takes "Yes" straight away, as is, during consent', async () => {
     const { call, stt, turns } = await build(async () => {}, STATES.CONSENT_RECORDING);
     stt.say('Yes');
     await new Promise(r => setImmediate(r));
@@ -169,5 +185,45 @@ describe('background noise mid-question (18 Dec)', () => {
     expect(turns[0].at(-1)).toBe('Yes');
     await call.whenIdle();
   });
+
+  it('keeps a tail said after she recorded a detail with that answer ("if the company needs it.")', async () => {
+    let release;
+    const { call, session, stt, turns } = await build(async (s) => {
+      s.history.push({ role: 'assistant', content: [{ type: 'tool_use', id: 't1', name: 'record_detail', input: {} }] });
+      s.history.push({ role: 'user', content: [{ type: 'tool_result', tool_use_id: 't1', content: 'ok' }] });
+      await new Promise(r => { release = r; });
+    });
+    stt.say('I have one month of notice and I can join in one month.');
+    await new Promise(r => setImmediate(r));
+    stt.say('if the company needs it.');
+    release();
+    await call.whenIdle();
+    expect(turns).toHaveLength(1);
+    expect(session.history.find(m => m.role === 'user' && typeof m.content === 'string').content)
+      .toBe('I have one month of notice and I can join in one month. if the company needs it.');
+  });
 });
 
+describe('barge-in', () => {
+  it('stops her when the candidate says real words over her, not for "yeah"', async () => {
+    let release;
+    const { call, stt, events } = await build(async () => { await new Promise(r => { release = r; }); });
+    stt.say('We closed it in five months.');
+    await new Promise(r => setImmediate(r));
+    stt.emit('partial', 'yeah');
+    expect(events.some(e => e.kind === 'barge_in.words')).toBe(false);
+    stt.emit('partial', 'Sorry can you repeat');
+    expect(events.some(e => e.kind === 'barge_in.words')).toBe(true);
+    release();
+    await call.whenIdle();
+  });
+
+  it('counts what was heard per reply, so an interruption never brings back the whole call', async () => {
+    let calls = 0;
+    const { call, stt } = await build(async () => {});
+    call.plivo.takeSpoken = () => { calls++; return ''; };
+    stt.say('We used a custom CRM that I built myself.');
+    await call.whenIdle();
+    expect(calls).toBe(1);
+  });
+});

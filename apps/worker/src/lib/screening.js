@@ -52,6 +52,8 @@ export function closingMatcher(phrases) {
 }
 
 /** Whether `reply` is a spoken goodbye, by the phrases in force right now. */
+const CALL_BACK = /call (?:us |me )?back|better (?:connection|signal|network|line)|line (?:is|was|seems) (?:poor|bad|breaking|unclear|cutting)|cutting out|दोबारा कॉल|फिर से कॉल|बाद में कॉल/i;
+
 export function isClosingRemark(reply) {
   return closingMatcher(setting('calls.closing_phrases'))?.test(reply) ?? false;
 }
@@ -508,6 +510,14 @@ TOOLS AVAILABLE TO YOU RIGHT NOW: ${this.tools.definitionsFor(session.state).map
     // "thanks for your time so far - next, tell me...?" carries on.
     const farewellOnly = !toolUse && spoke && response.stop_reason === 'end_turn' &&
       isClosingRemark(reply) && !/[?？]/.test(reply);
+    // "Please call back from a better connection" is not the end of the
+    // interview: recorded as completed, the candidate who called back was told
+    // one was already on file (18 Dec).
+    if (farewellOnly && session.state === STATES.SCREEN && CALL_BACK.test(reply)) {
+      session.transcript?.record('interview.auto_close', { reason: 'asked_to_call_back', questionsAsked: session.questionsAsked });
+      session.finish(TERMINAL.CALL_BACK_LATER);
+      return;
+    }
     if (farewellOnly && session.state === STATES.SCREEN && session.questionsAsked > 0) {
       session.screeningFinished = true;
       session.transcript?.record('interview.auto_close', {

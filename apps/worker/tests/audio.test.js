@@ -431,6 +431,8 @@ describe('a closing line still plays after a tool ends the call', () => {
     // VAD needs to call it speech.
     expect(call.speaking).toBe(true);
     for (let i = 0; i < 5; i++) plivo.emit('audio', tone(12000));
+    // Sound alone no longer stops her (a cough would); the words that follow do.
+    stt.emit('partial', 'wait I have more to add');
 
     release?.();
     await call.whenIdle();
@@ -503,9 +505,10 @@ describe('a closing line still plays after a tool ends the call', () => {
 
     const plivo = new FakePlivo();
     let signalSeen = null;
+    const stt = new MockSTT();
 
     const call = new CallSession({
-      plivo, session, stt: new MockSTT(), tts: new MockTTS(), logger,
+      plivo, session, stt, tts: new MockTTS(), logger,
       agent: {
         // A model call that never returns on its own, and speaks nothing
         // before it is cut off.
@@ -531,6 +534,8 @@ describe('a closing line still plays after a tool ends the call', () => {
     expect(call.speaking).toBe(false);
 
     for (let i = 0; i < 5; i++) plivo.emit('audio', tone(12000));
+    // Sound alone no longer stops her (a cough would); the words that follow do.
+    stt.emit('partial', 'wait I have more to add');
     await call.whenIdle();
 
     expect(signalSeen?.aborted).toBe(true);

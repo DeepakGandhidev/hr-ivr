@@ -182,7 +182,7 @@ export const AI_STEP_SETTINGS: SettingDef[] = [
     'finish_screening.with_questions',
     S_SCREEN,
     'Screening finished: invite questions',
-    'Tell them that is everything from your side and ask whether they have any questions about the role or the company.',
+    'If you have already asked whether they have questions and they said they have none, do not ask again: thank them, close the call as your closing instructions say, and call end_call. Otherwise tell them that is everything from your side and ask whether they have any questions about the role or the company.',
     `${RESULT} when screening is finished and the job lets candidates ask questions. No placeholders.`
   ),
   step(

@@ -50,7 +50,7 @@ const OLD = {
   recorded: 'Thank them neutrally and move on. Do not comment on the answer.',
   salaryCheck: 'Then record their answer with field band_answer and carry on.',
   salaryNoted: 'Thank them neutrally and move on. Do not mention the band.',
-  withQuestions: 'Tell them that is everything from your side and ask whether they have any questions about the role or the company.',
+  withQuestions: 'If you have already asked whether they have questions and they said they have none, do not ask again: thank them, close the call as your closing instructions say, and call end_call. Otherwise tell them that is everything from your side and ask whether they have any questions about the role or the company.',
   withoutQuestions: 'Tell them that is everything from your side, close the call as your closing instructions say, and call end_call.',
   stage: {
     [STATES.IDENTIFY]: 'Their number is not on the shortlist. Ask which email address they applied with, then pass exactly what they say to provide_email.',

@@ -8,7 +8,7 @@ import { makeDisclosure } from './screening.js';
 import { aiStep, scriptLine } from './toolExecutor.js';
 import { toSpeech, splitSentences } from '../utils/speech.js';
 import { truncateToHeard } from './history.js';
-import { FRAGMENT_NOTE, isBackchannel, isFragment, isLikelyNoise, soundsUnfinished, wordCount } from '../utils/overlap.js';
+import { ACK_NOTE, FILLER_NOTE, HELLO_NOTE, isAck, isBackchannel, isFiller, isHello, isLikelyNoise, isRealSpeech, soundsUnfinished, wordCount } from '../utils/overlap.js';
 import {
   lookupCandidateByPhone,
   recordInterviewCall,
@@ -103,6 +103,13 @@ export class CallSession {
     });
     this.stt.on('partial', (text) => {
       this.lastVoiceAt = Date.now();
+      // Words, not just sound: now she stops and listens. A cough, a horn or a
+      // TV used to cut her off mid-question with nothing to answer afterwards.
+      if (this.#bargeOnWords() && isRealSpeech(text) &&
+          (this.speaking || (this.turnRunning && !this.bargedInThisTurn))) {
+        this.session.transcript?.record('barge_in.words', { text });
+        this.#bargeIn();
+      }
       // Still talking: keep waiting for the rest of a held answer.
       if (this.holdTimer) this.#hold();
       session.transcript?.record('caller.interim', { text });
@@ -283,10 +290,15 @@ export class CallSession {
       // Also while she is only thinking. The model turn is cancellable now, and
       // a candidate who starts answering during the pause should not have to
       // wait out a reply to a question they have already moved past.
-      if (this.speaking || this.turnRunning) this.#bargeIn();
+      // Energy alone stops her only when barge-in on words is off.
+      if (!this.#bargeOnWords() && (this.speaking || this.turnRunning)) this.#bargeIn();
     } else if (event === 'speech-end') {
       this.lastVoiceAt = Date.now();
     }
+  }
+
+  #bargeOnWords() {
+    return setting('calls.barge_in_on_words') !== false;
   }
 
   #bargeIn() {
@@ -356,6 +368,11 @@ export class CallSession {
     // the answer. And never once their voice has cut her off, or she would
     // stop talking and then wait in silence.
     const busy = this.turnRunning || this.plivo.queuedMs > 0;
+    // "Hmm" or "uh" said over her is never a reply, in any part of the call.
+    if (busy && !this.bargedInThisTurn && isFiller(utterance)) {
+      this.session.transcript?.record('caller.overlap_ignored', { text: utterance });
+      return;
+    }
     if (busy && !this.bargedInThisTurn && this.#holdsAnswers()) {
       if (isBackchannel(utterance)) {
         this.session.transcript?.record('caller.overlap_ignored', { text: utterance });
@@ -373,10 +390,12 @@ export class CallSession {
 
     // An answer that stops on "and", "so", "uh"... is a pause. Give them a
     // moment to go on before she replies over the rest of it.
-    // Only "Sure" / "Okay" / "I..." so far: they are about to answer, or it was
-    // noise. Wait longer for the real answer before she says anything.
+    // Only "Hmm" / "uh" / "I..." so far: they are about to answer, or it was
+    // noise. Wait for the real answer before she says anything. ("Yes" and
+    // "Okay" are not held: to a yes/no question they are the answer, and a
+    // wait there left candidates saying "Hello?" into the silence.)
     const sofar = this.pending.join(' ');
-    if (this.#holdsAnswers() && setting('calls.fragment_hold_ms') > 0 && isFragment(sofar)) {
+    if (this.#holdsAnswers() && setting('calls.fragment_hold_ms') > 0 && isFiller(sofar)) {
       this.#hold(setting('calls.fragment_hold_ms'));
       return;
     }
@@ -398,6 +417,9 @@ export class CallSession {
     for (let i = history.length - 1; i >= 0; i--) {
       const m = history[i];
       if (m.role !== 'user') continue;
+      // A tool result sits after the answer once she has recorded a detail
+      // ("or so." after the notice period, 18 Dec): look past it.
+      if (Array.isArray(m.content) && m.content.every((b) => b?.type === 'tool_result')) continue;
       if (typeof m.content !== 'string') return false;
       history[i] = { ...m, content: `${m.content} ${text}` };
       return true;
@@ -464,11 +486,15 @@ export class CallSession {
     let utterance = this.pending.length ? this.pending.join(' ').trim() : null;
     this.pending = [];
     if (!initial && !utterance) return;
-    // Still only "Sure" or "Hmm" after waiting: say so, so she does not take it
-    // as the answer and move on. The transcript keeps just what was said.
-    if (utterance && this.#holdsAnswers() && isFragment(utterance)) {
-      this.session.transcript?.record('caller.fragment_only', { text: utterance });
-      utterance = `${utterance} ${FRAGMENT_NOTE}`;
+    // Not an answer yet: a thinking sound, a bare "Okay", or "Hello?". Say so,
+    // so she neither takes it as the answer and moves on, nor tells them the
+    // line is bad. The transcript keeps just what was said.
+    if (utterance && this.#holdsAnswers()) {
+      const note = isFiller(utterance) ? FILLER_NOTE : isAck(utterance) ? ACK_NOTE : isHello(utterance) ? HELLO_NOTE : null;
+      if (note) {
+        this.session.transcript?.record('caller.fragment_only', { text: utterance });
+        utterance = `${utterance} ${note}`;
+      }
     }
 
     this.turnRunning = true;
@@ -487,6 +513,10 @@ export class CallSession {
 
     if (this.speaking) this.#bargeIn();
     this.bargedInThisTurn = false;
+    // What the candidate has heard is counted per reply. Never reset, a
+    // barge-in replaced her last reply in the history with everything she had
+    // said since the greeting, and she lost track of what she had asked.
+    this.plivo.takeSpoken?.();
 
     if (utterance) {
       session.history.push({ role: 'user', content: utterance });

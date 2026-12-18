@@ -54,16 +54,45 @@ export function isLikelyNoise(text) {
   return w.length <= 4 && OTHER_SCRIPT.test(t) && !OUR_SCRIPT.test(t);
 }
 
-/**
- * Not yet an answer: "Sure", "Okay", "Hmm", or a lone "I" / "so" - the sound
- * of someone about to start, or noise heard as a word. On 18 Dec "Sure" to an
- * open question got "I see. Let's move on."
- */
-export function isFragment(text) {
-  return isBackchannel(text) || (wordCount(text) <= 2 && soundsUnfinished(text));
+// Sounds, not words: someone thinking, or noise heard as a syllable.
+const FILLER_WORDS = new Set(['uh', 'uhh', 'um', 'umm', 'hmm', 'hm', 'hmmm', 'mm', 'mmm', 'mhm', 'er', 'erm', 'ah', 'aa', 'हम्म', 'अ']);
+
+/** "Hmm", "uh", a lone "I" or "so": they are about to answer, or it was noise. */
+export function isFiller(text) {
+  const w = words(text);
+  if (w.length === 0) return false;
+  if (w.every((x) => FILLER_WORDS.has(x))) return true;
+  return w.length <= 2 && soundsUnfinished(text);
 }
 
-/** What the model is told when only a fragment was heard and then nothing. */
-export const FRAGMENT_NOTE =
-  '[Only this short reply was heard, then silence. If your last question needs more than a yes or no, it has not been answered yet: ' +
-  'invite them to go ahead and take their time, or ask it again in simpler words. Do not move on to the next question.]';
+/** "Yes", "Okay", "Sure", "haan ji": an answer to a yes/no question, or a cue that they heard. */
+export function isAck(text) {
+  return isBackchannel(text) && !isFiller(text);
+}
+
+const HELLO_WORDS = new Set(['hello', 'helo', 'hallo', 'hullo', 'hi', 'hey', 'are', 'you', 'there', 'can', 'hear', 'me', 'ma', 'am', 'mam', 'maam', 'sir',
+  'हेलो', 'हैलो', 'हलो', 'हेल्लो']);
+const HELLO = /^(hello|helo|hallo|hullo|हेलो|हैलो|हलो|हेल्लो)$/;
+
+/** "Hello? Hello hello": they cannot hear her, or think the line went quiet. */
+export function isHello(text) {
+  const w = words(text);
+  return w.length > 0 && w.length <= 6 && w.some((x) => HELLO.test(x)) && w.every((x) => HELLO_WORDS.has(x));
+}
+
+/** Words that mean the candidate is really talking over her: enough to stop and listen. */
+export function isRealSpeech(text) {
+  const w = words(text);
+  return w.length > 0 && !isLikelyNoise(text) && !isBackchannel(text) && !isFiller(text);
+}
+
+// What the model is told alongside a reply that is not yet an answer. The
+// transcript keeps only what was said; these go to the model alone.
+export const FILLER_NOTE =
+  '[Only a thinking sound was heard, then silence. They are about to answer. Say only a few words, such as "Take your time" or "Please go ahead". Do not repeat the question and do not move on.]';
+export const ACK_NOTE =
+  '[Only this short reply was heard. If your last question can be answered with yes or no, take it as the answer and carry on. ' +
+  'If it needs more than that, say only "Please go ahead" and wait. Do not move on to the next question.]';
+export const HELLO_NOTE =
+  '[The candidate is saying hello: they may not have heard you, or the line went quiet. Say your last question again, shorter. ' +
+  'Do not say the line is bad and do not ask them to call back.]'

@@ -5217,13 +5217,6 @@ a, button, input, textarea, select, summary {
 
 /* -- heroes: the same dark slab, without the dot grid and the second glow -- */
 .ov-hero::after, .jl-hero::after, .pl-mode::after, .iv-hero-side::after, .bl-hero-plan::after { display: none; }
-.ov-hero, .jl-hero {
-  background:
-    radial-gradient(640px 300px at 100% -45%, rgb(20 184 166 / 0.26), transparent 62%),
-    linear-gradient(110deg, var(--indigo) 0%, #172033 100%);
-  box-shadow: 0 16px 36px -26px rgb(15 23 42 / 0.55);
-  border-radius: 18px;
-}
 
 /* -- controls -- */
 button, .btn { transition: background-color 0.16s, border-color 0.16s, color 0.16s, box-shadow 0.16s, opacity 0.16s, transform 0.12s var(--ease-out); }
@@ -5287,18 +5280,6 @@ tbody td { padding-top: 12px; padding-bottom: 12px; }
   .content.route-in > *:nth-child(3) { animation-delay: 0.1s; }
   .content.route-in > *:nth-child(n + 4) { animation-delay: 0.14s; }
 
-  /* Rows and plain cards follow, a beat apart. */
-  .content tbody tr { animation: cl-row 0.36s var(--ease-out) backwards; }
-  .content tbody tr:nth-child(1) { animation-delay: 0.04s; }
-  .content tbody tr:nth-child(2) { animation-delay: 0.07s; }
-  .content tbody tr:nth-child(3) { animation-delay: 0.1s; }
-  .content tbody tr:nth-child(4) { animation-delay: 0.13s; }
-  .content tbody tr:nth-child(5) { animation-delay: 0.16s; }
-  .content tbody tr:nth-child(6) { animation-delay: 0.19s; }
-  .content tbody tr:nth-child(7) { animation-delay: 0.22s; }
-  .content tbody tr:nth-child(8) { animation-delay: 0.25s; }
-  .content tbody tr:nth-child(n + 9) { animation-delay: 0.28s; }
-  .content .card { animation: cl-row 0.42s var(--ease-out) backwards; }
   .notice { animation: cl-row 0.3s var(--ease-out) backwards; }
 
   /* Things that open: from where they came, quickly. */
@@ -5313,7 +5294,109 @@ tbody td { padding-top: 12px; padding-bottom: 12px; }
   .sb-ico svg { transition: transform 0.2s var(--ease-out); }
   .sb-link:hover .sb-ico svg { transform: scale(1.1); }
 
-  /* Cards you can act on lift a little under the pointer. */
-  .jl-card, .ov-card, .tp-card, .jh-card { transition: border-color 0.18s, box-shadow 0.22s var(--ease-out); }
-  .jl-card:hover { box-shadow: var(--shadow-lg); }
+/* --- Studio layer: one dark surface, open headers, sentence case -----------
+   The sidebar is the only dark surface in the portal. Page headers sit on the
+   canvas instead of in dark slabs: a large title, one line of explanation, the
+   one action, and the page's figures set as a row of numbers divided by
+   hairlines. Saffron means "act" and nothing else. Labels are sentence case;
+   boxes are kept for things you can open (a job, a candidate, a setting). */
+
+/* -- labels: sentence case everywhere in the app -- */
+thead th, .ov-table th, .cd-table thead th, .ac-table th, .pl-table thead th,
+.sb-section, .sb-brand-text small, .au-brand-text small,
+.pf-stats dt, .co-stats dt, .iv-hero-stats dt, .bl-details dt, .jh-facts dt, .nj-preview-stats dt,
+.ov-eyebrow, .iv-eyebrow, .bl-eyebrow, .nj-eyebrow, .pj-eyebrow, .pj h2.pj-eyebrow, .pb-eyebrow, .tm-eyebrow, .sl-eyebrow, .pl-eyebrow, .co-invoice-eyebrow,
+.jl-filters-label, .cd-filters-label, .pl-filters-label, .iv-scope label, .em-divider,
+.status-picker-label, .transcript-speaker, .report-section-title, .pf-role, .ov-role-n small {
+  text-transform: none; letter-spacing: 0; font-size: 12.5px; font-weight: 600;
+}
+thead th, .ov-table th, .cd-table thead th, .ac-table th, .pl-table thead th { font-size: 12.5px; font-weight: 600; color: var(--text-muted); }
+.sb-section { font-size: 12px; font-weight: 600; color: rgb(255 255 255 / 0.42); }
+.sb-brand-text small, .au-brand-text small { font-size: 11.5px; font-weight: 500; }
+
+/* -- page headers: open on the canvas -- */
+.ov-hero, .jl-hero {
+  background: none; border: 0; border-radius: 0; box-shadow: none; color: var(--text);
+  padding: 6px 0 26px; border-bottom: 1px solid var(--border); overflow: visible;
+}
+.ov .ov-hello, .jl .jl-hero h1 {
+  margin: 0; font-family: var(--disp); font-size: 42px; font-weight: 800; line-height: 1.02;
+  letter-spacing: -0.035em; color: var(--text);
+}
+.ov-eyebrow { font-size: 13.5px; font-weight: 500; color: var(--text-muted); }
+.ov-hero-sub, .jl-hero-sub { color: var(--text-muted); font-size: 15px; }
+.ov-hero-actions, .jl-hero-actions { margin-top: 14px; }
+
+/* Every page title the same size and weight, whichever screen it is on. */
+.content h1 { font-family: var(--disp); font-size: 38px; font-weight: 800; line-height: 1.05; letter-spacing: -0.033em; color: var(--text); }
+@media (max-width: 900px) { .content h1 { font-size: 30px; } }
+
+/* The figures: numbers first, a plain label under each, hairlines between. */
+.ov-hero-stats, .jl-hero-stats { display: flex; flex-wrap: wrap; gap: 0; align-self: end; }
+.ov-hero-stats > div, .jl-hero-stats > div,
+.ov-hero-stats > div:hover, .jl-hero-stats > div:hover,
+.jl-hero-stats .is-warn, .jl-hero-stats .is-warn:hover {
+  display: flex; flex-direction: column-reverse; justify-content: flex-end; gap: 6px;
+  min-width: 104px; padding: 2px 28px; background: none; border: 0; border-radius: 0;
+  border-left: 1px solid var(--border);
+}
+.ov-hero-stats > div:first-child, .jl-hero-stats > div:first-child { border-left: 0; padding-left: 0; }
+.ov-hero-stats > div:last-child, .jl-hero-stats > div:last-child { padding-right: 0; }
+.ov-hero-stats dt, .jl-hero-stats dt { text-transform: none; letter-spacing: 0; font-size: 13px; font-weight: 500; color: var(--text-muted); white-space: nowrap; }
+.jl-hero-stats dt svg { color: var(--text-subtle); }
+.ov-hero-stats dd, .jl-hero-stats dd {
+  margin: 0; font-family: var(--disp); font-size: 40px; font-weight: 700; line-height: 1;
+  letter-spacing: -0.035em; color: var(--text); font-variant-numeric: tabular-nums;
+}
+.jl-hero-stats .is-live dt i { background: #22C55E; box-shadow: 0 0 0 3px rgb(34 197 94 / 0.18); }
+.jl-hero-stats .is-warn dd, .jl-hero-stats .is-warn dt, .jl-hero-stats .is-warn dt svg { color: var(--warning); }
+
+/* -- panels that were dark slabs: plain surfaces -- */
+.pl-mode, .iv-hero-side, .bl-hero-plan {
+  background: var(--surface); color: var(--text); box-shadow: var(--shadow-sm);
+}
+.pl-mode { border: 1px solid var(--border); border-radius: 16px; }
+.iv-hero-side, .bl-hero-plan { border-left: 1px solid var(--border); }
+.pl-eyebrow, .iv-hero-side .iv-eyebrow, .bl-hero-plan .bl-eyebrow { color: var(--text-muted); }
+.pl-mode-line, .pl-mode-note, .iv-hero-scope p, .bl-hero-plan-list, .bl-hero-price span { color: var(--text-muted); }
+.iv-hero-scope h2, .bl-hero-plan-name h2 { color: var(--text); }
+.bl-hero-plan-list svg { color: var(--accent); }
+.bl-hero-price { color: var(--text); }
+.pl-seg { background: var(--surface-2); border-color: var(--border); }
+.pl .pl-seg button { color: var(--text-muted); }
+.pl .pl-seg button:hover:not(:disabled) { background: var(--surface); color: var(--text); }
+.pl-usage { background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--border); }
+.iv-hero-stats > div { background: var(--surface-2); border-color: var(--border); }
+.iv-hero-stats dt { color: var(--text-muted); }
+.iv-hero-stats dd { color: var(--text); }
+.iv-btn-ghost, .bl-btn-ghost, .iv-btn-ghost:hover:not(:disabled), .bl-btn-ghost:hover:not(:disabled), .bl-btn-ghost:hover {
+  color: var(--text); border: 1px solid var(--border-strong);
+}
+.iv-btn-ghost, .bl-btn-ghost { background: var(--surface); }
+.iv-btn-ghost:hover:not(:disabled), .bl-btn-ghost:hover:not(:disabled), .bl-btn-ghost:hover { background: var(--surface-2); }
+
+/* -- information notices read as a note, not an alert -- */
+.notice-info { background: var(--surface-2); color: var(--text-muted); border-color: var(--border); }
+
+/* -- cards: status is told by the badge, not a coloured strip -- */
+.jl-card::before, .ov-need::before { display: none; }
+.ov-need-hot { background: var(--surface); border-color: color-mix(in srgb, var(--saffron) 45%, var(--border)); }
+.ov-need:hover, .ov-need-hot:hover { transform: none; box-shadow: var(--shadow); }
+.ov-need-ok .ov-need-ico, .ov-need .ov-need-ico { border-radius: 10px; }
+
+/* -- the saffron button: flat, no shine sweep -- */
+.ov-btn-amber::after, .nj-btn-amber::after, .jl-btn-amber::after, .dash .btn-saffron::after { display: none; }
+.ov-btn-amber, .jl-btn-amber, .nj-btn-amber, .pl .pl-btn-amber { box-shadow: 0 1px 0 rgb(120 72 0 / 0.25), inset 0 1px 0 rgb(255 255 255 / 0.35); }
+
+@media (max-width: 900px) {
+  .ov-hero, .jl-hero { grid-template-columns: 1fr; }
+  .ov-hero-stats > div, .jl-hero-stats > div { padding: 2px 18px; min-width: 0; }
+  .ov .ov-hello, .jl .jl-hero h1 { font-size: 34px; }
+}
+@media (max-width: 600px) {
+  .ov-hero-stats, .jl-hero-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 12px; width: 100%; }
+  .ov-hero-stats > div, .jl-hero-stats > div, .jl-hero-stats .is-warn,
+  .ov-hero-stats > div:first-child, .jl-hero-stats > div:first-child { border-left: 0; padding: 0; min-width: 0; }
+  .ov-hero-stats dd, .jl-hero-stats dd { font-size: 32px; }
+}
 }

@@ -368,7 +368,7 @@ const PORTAL: SettingDef[] = [
     { k: 'templates', label: 'Templates link', text: 'Templates' },
     { k: 'call_windows', label: 'Call windows link', text: 'Call windows' },
     { k: 'interview', label: 'Interview settings link', text: 'Interview' },
-    { k: 'help_title', label: 'Help button', text: 'Ask Saarthi' },
+    { k: 'help_title', label: 'Help button', text: 'Ask Sarthi' },
     { k: 'help_sub', label: 'Help button sub-line', text: 'Product help, any time' },
   ]),
   ...section('Portal: activation (unpaid workspace)', 'copy.portal.activate', 'The only screen a workspace sees after sign-up until its first month is paid.', [
@@ -508,7 +508,7 @@ const PORTAL: SettingDef[] = [
   ...section('Portal: calls', 'copy.portal.calls', 'The Calls screen.', [
     { k: 'title', label: 'Heading', text: 'Calls' },
     { k: 'intro', label: 'Sub-heading', text: 'Every call Pratibha has taken — including the ones that did not work.' },
-    { k: 'unmatched_notice', label: 'Unrecognised callers notice', text: 'Callers we could not recognise are not listed here. Pratibha answers on one number shared by every workspace, so an unmatched call cannot be attributed to a tenant — those are recorded on the platform log instead.' },
+    { k: 'unmatched_notice', label: 'Unrecognised callers notice', text: 'Calls from numbers we could not match to one of your candidates are not listed here. Pratibha answers on a number shared by every company, so those calls cannot be linked to your workspace.' },
     { k: 'empty', label: 'No calls', text: 'No calls in this period.' },
     { k: 'truncated', label: 'Too many calls', text: 'Showing the most recent 500 calls. Narrow the date range to see earlier ones.' },
   ]),

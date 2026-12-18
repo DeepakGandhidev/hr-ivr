@@ -1,4 +1,6 @@
 import { notFound, redirect } from "next/navigation";
+import { Suspense } from "react";
+import RouteMotion from "@/components/RouteMotion";
 import { adminPrisma } from "@pratibha/prisma";
 import { createClient } from "@/lib/supabase/server";
 import { PAUSED_STATUSES, workspacePausedNotice } from "@/lib/authz";
@@ -77,9 +79,10 @@ export default async function TenantLayout({ children, params }: TenantLayoutPro
   return (
     // The admin panel's wording for every client screen in the portal.
     <CopyProvider copy={copyFor(PORTAL_COPY_PREFIXES)}>
+      <Suspense fallback={null}><RouteMotion /></Suspense>
       <div className="shell">
         <TenantNav tenant={tenant} />
-        <main className="content">{children}</main>
+        <main className="content route-in">{children}</main>
       </div>
       {saarthiChat}
     </CopyProvider>

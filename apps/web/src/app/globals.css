@@ -4711,6 +4711,18 @@ a, button, input, textarea, select, summary {
 .sl-hrow-text b { font-size: 14.5px; font-weight: 700; color: var(--text); }
 .sl-hrow-text span { font-size: 12.5px; color: var(--text-muted); overflow-wrap: anywhere; }
 .sl-hrow-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-left: auto; }
+/* Choosing who gets an invitation: a tick on each waiting row, a picker under an approval. */
+.sl .sl-pick { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 600; color: var(--text); cursor: pointer; white-space: nowrap; }
+.sl .sl-pick input { width: 16px; height: 16px; margin: 0; accent-color: var(--accent); cursor: pointer; }
+.sl .sl-pick input:disabled { cursor: default; }
+.sl-pick-all { display: flex; gap: 16px; flex-wrap: wrap; margin: -4px 0 2px; }
+.sl-picker { flex: 1 1 100%; display: flex; flex-direction: column; gap: 10px; margin-top: 4px; padding: 14px 16px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-2); }
+.sl-picker-title { margin: 0; font-size: 13.5px; font-weight: 700; color: var(--text); }
+.sl-picker ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.sl-picker .sl-pick { white-space: normal; flex-wrap: wrap; }
+.sl-picker .sl-pick b { font-weight: 650; }
+.sl-picker .sl-pick span { font-weight: 400; font-size: 12.5px; color: var(--text-muted); overflow-wrap: anywhere; }
+.sl-picker-actions { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
 .sl-hint { font-size: 12.5px; color: var(--text-muted); }
 .sl-rrow { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 12px 22px; border-top: 1px solid var(--border); }
 .sl-rrow:first-child { border-top: none; }

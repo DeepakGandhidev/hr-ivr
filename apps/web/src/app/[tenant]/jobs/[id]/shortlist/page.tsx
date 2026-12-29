@@ -77,6 +77,8 @@ interface SendResult {
 const nameOf = (c: Candidate) => c.name || c.email || c.phoneE164 || "Unknown";
 const asList = (v: unknown): string[] => (Array.isArray(v) ? v.map(String).filter(Boolean) : []);
 const isActive = (item: ShortlistItem) => !item.removedBy && item.finalState !== "removed";
+/** The invite (email, and WhatsApp beside it) is only sent to someone with an email address. */
+const invitable = (c: Candidate) => Boolean(c.email);
 
 /** "PS" for Priya Sharma, "P" for priya@…, "?" when there is nothing to go on. */
 function initialsOf(c: Candidate): string {
@@ -107,6 +109,11 @@ export default function ShortlistPage({ params }: { params: { tenant: string; id
   const [approving, setApproving] = useState(false);
   const [sending, setSending] = useState<string | null>(null);
   const [viewing, setViewing] = useState<{ who: string; screening: Screening } | null>(null);
+  // Who the recruiter unticked on the waiting shortlist. Unticked people are
+  // still approved; they just get no invitation yet (it can follow later from
+  // Previously approved). Kept as the unticked set so a fresh shortlist starts
+  // with everyone ticked.
+  const [skipInvite, setSkipInvite] = useState<Set<string>>(() => new Set());
 
   const load = useCallback(async () => {
     try {
@@ -151,15 +158,14 @@ export default function ShortlistPage({ params }: { params: { tenant: string; id
   /**
    * Send the interview invitations for an approved shortlist.
    *
-   * No candidate ids: the endpoint takes everyone on that approved shortlist,
-   * checks each against the approval snapshot, and skips anyone already
-   * invited under it.
+   * Only the candidates the recruiter picked. The endpoint checks each against
+   * the approval snapshot and skips anyone already invited under it.
    */
-  async function sendInvites(shortlistId: string): Promise<string> {
+  async function sendInvites(shortlistId: string, candidateIds: string[]): Promise<string> {
     const res = await fetch(`/api/${tenant}/shortlists/${shortlistId}/send-invites`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({}),
+      body: JSON.stringify({ candidateIds }),
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.message || "The invitations could not be sent");
@@ -181,9 +187,14 @@ export default function ShortlistPage({ params }: { params: { tenant: string; id
       // Approved. The invitations follow, through the gated endpoint. Only
       // admins may send outreach; a reviewer's approval stands and an admin
       // sends from "Previously approved".
-      if (summary?.permissions.canSendInvites) {
+      const picked = (shortlist.items ?? [])
+        .filter((item) => isActive(item) && invitable(item.candidate) && !skipInvite.has(item.candidateId))
+        .map((item) => item.candidateId);
+      if (summary?.permissions.canSendInvites && picked.length === 0) {
+        setMessage("Shortlist approved. No invitations sent: send them from Previously approved below when you are ready.");
+      } else if (summary?.permissions.canSendInvites) {
         try {
-          setMessage(`Shortlist approved. ${await sendInvites(shortlist.id)}`);
+          setMessage(`Shortlist approved. ${await sendInvites(shortlist.id, picked)}`);
         } catch (e) {
           setError(
             `Shortlist approved, but the invitations were not sent: ${
@@ -196,16 +207,26 @@ export default function ShortlistPage({ params }: { params: { tenant: string; id
       }
     } finally {
       setApproving(false);
+      setSkipInvite(new Set());
       await reload();
     }
   }
 
-  async function retryInvites(shortlistId: string) {
+  function toggleInvite(candidateId: string) {
+    setSkipInvite((prev) => {
+      const next = new Set(prev);
+      if (next.has(candidateId)) next.delete(candidateId);
+      else next.add(candidateId);
+      return next;
+    });
+  }
+
+  async function retryInvites(shortlistId: string, candidateIds: string[]) {
     setSending(shortlistId);
     setError(null);
     setMessage(null);
     try {
-      setMessage(await sendInvites(shortlistId));
+      setMessage(await sendInvites(shortlistId, candidateIds));
     } catch (e) {
       setError(e instanceof Error ? e.message : "The invitations could not be sent");
     } finally {
@@ -319,6 +340,17 @@ export default function ShortlistPage({ params }: { params: { tenant: string; id
                         </span>
                       )}
                       <div className="sl-row-actions">
+                        {perms?.canSendInvites && invitable(c) && (
+                          <label className="sl-pick">
+                            <input
+                              type="checkbox"
+                              checked={!skipInvite.has(item.candidateId)}
+                              onChange={() => toggleInvite(item.candidateId)}
+                              disabled={approving}
+                            />
+                            Send invite
+                          </label>
+                        )}
                         {latest && (
                           <button
                             type="button"
@@ -355,7 +387,26 @@ export default function ShortlistPage({ params }: { params: { tenant: string; id
               <b>{pendingItems.length}</b>
               <span>{pendingItems.length === 1 ? "candidate waiting" : "candidates waiting"}</span>
             </div>
-            <WhatApprovalDoes items={pendingItems} callWindow={callWindow} />
+            <WhatApprovalDoes
+              items={pendingItems}
+              invited={perms?.canSendInvites ? pendingItems.filter((item) => !skipInvite.has(item.candidateId)) : pendingItems}
+              callWindow={callWindow}
+            />
+            {perms?.canSendInvites && pendingItems.filter((item) => invitable(item.candidate)).length > 1 && (
+              <div className="sl-pick-all">
+                <button type="button" className="sl-link" onClick={() => setSkipInvite(new Set())} disabled={approving}>
+                  Invite everyone
+                </button>
+                <button
+                  type="button"
+                  className="sl-link"
+                  onClick={() => setSkipInvite(new Set(pendingItems.map((item) => item.candidateId)))}
+                  disabled={approving}
+                >
+                  Invite nobody yet
+                </button>
+              </div>
+            )}
             <button
               type="button"
               className="sl-btn sl-btn-amber sl-btn-lg"
@@ -426,7 +477,7 @@ export default function ShortlistPage({ params }: { params: { tenant: string; id
                 shortlist={s}
                 canSend={Boolean(perms?.canSendInvites)}
                 sending={sending === s.id}
-                onSend={() => retryInvites(s.id)}
+                onSend={(ids) => retryInvites(s.id, ids)}
               />
             ))}
           </ul>
@@ -552,14 +603,25 @@ function Evidence({ screening }: { screening: Screening | undefined }) {
  * J44 — beside the approve button, in live values: who the email goes to,
  * when calls are accepted, and who will be left out.
  */
-function WhatApprovalDoes({ items, callWindow }: { items: ShortlistItem[]; callWindow: string }) {
-  const withEmail = items.filter((item) => item.candidate.email);
+function WhatApprovalDoes({
+  items,
+  invited,
+  callWindow,
+}: {
+  items: ShortlistItem[];
+  /** The ones ticked for an invitation; the rest are approved without one for now. */
+  invited: ShortlistItem[];
+  callWindow: string;
+}) {
+  const withEmail = items.filter((item) => invitable(item.candidate));
+  const picked = invited.filter((item) => invitable(item.candidate));
+  const held = withEmail.length - picked.length;
   const missingEmail = items.length - withEmail.length;
   const missingPhone = items.filter((item) => !item.candidate.phoneE164).length;
   const recipients =
-    withEmail.length === 1
-      ? `An invitation email goes to ${withEmail[0].candidate.email}`
-      : `Invitation emails go to ${plural(withEmail.length, "candidate")}`;
+    picked.length === 1
+      ? `An invitation goes to ${picked[0].candidate.email}`
+      : `Invitations go to ${picked.length < withEmail.length ? `${picked.length} of ${withEmail.length}` : plural(picked.length, "candidate")}`;
 
   return (
     <ul className="sl-checks" aria-label="What approving does">
@@ -568,11 +630,24 @@ function WhatApprovalDoes({ items, callWindow }: { items: ShortlistItem[]; callW
           <NavIcon name="send" size={14} />
         </span>
         <span>
-          {withEmail.length > 0
-            ? `${recipients}, with Pratibha's number and a personal reference code.`
-            : "Nobody here has an email address, so approving sends no invitation."}
+          {withEmail.length === 0
+            ? "Nobody here has an email address, so approving sends no invitation."
+            : picked.length === 0
+              ? "Nobody is ticked, so approving sends no invitation. You can send them later."
+              : `${recipients} by email, and WhatsApp where they have a number, with Pratibha's number and a personal reference code.`}
         </span>
       </li>
+      {held > 0 && picked.length > 0 && (
+        <li>
+          <span className="sl-check-ico">
+            <NavIcon name="minus" size={14} />
+          </span>
+          <span>
+            {plural(held, "unticked candidate")} {held === 1 ? "is" : "are"} approved without an invitation for now. Send
+            it later from Previously approved.
+          </span>
+        </li>
+      )}
       <li>
         <span className="sl-check-ico">
           <NavIcon name="callWindows" size={14} />
@@ -623,7 +698,7 @@ function ApprovedRow({
   shortlist: Shortlist;
   canSend: boolean;
   sending: boolean;
-  onSend: () => void;
+  onSend: (candidateIds: string[]) => void;
 }) {
   const approval = shortlist.approvals?.[0];
   const members = (shortlist.items ?? []).filter((item) => item.finalState === "approved");
@@ -632,9 +707,22 @@ function ApprovedRow({
   const invited = members.filter((m) =>
     m.candidate.outreachEmails?.some((e) => e.approvalId === approval?.id && e.status === "sent")
   );
-  const uninvited = members.filter(
-    (m) => m.candidate.email && !invited.some((i) => i.candidateId === m.candidateId)
-  ).length;
+  const waiting = members.filter(
+    (m) => invitable(m.candidate) && !invited.some((i) => i.candidateId === m.candidateId)
+  );
+  const uninvited = waiting.length;
+  // The picker: closed until "Send invitations", then everyone waiting starts
+  // ticked and the recruiter unticks whoever should not hear yet.
+  const [picking, setPicking] = useState(false);
+  const [skip, setSkip] = useState<Set<string>>(() => new Set());
+  const chosen = waiting.filter((m) => !skip.has(m.candidateId)).map((m) => m.candidateId);
+
+  function openPicker() {
+    // One person waiting: nothing to choose, send straight away.
+    if (waiting.length === 1) return onSend([waiting[0].candidateId]);
+    setSkip(new Set());
+    setPicking(true);
+  }
 
   let outcome: { label: string; tone: string };
   if (n === 0) outcome = { label: "No candidates", tone: "neutral" };
@@ -666,10 +754,12 @@ function ApprovedRow({
       <div className="sl-hrow-actions">
         {uninvited > 0 &&
           (canSend ? (
-            <button type="button" className="sl-btn sl-btn-line sl-btn-sm" onClick={onSend} disabled={sending}>
-              <NavIcon name="send" size={13} />
-              {sending ? "Sending…" : `Send ${uninvited === 1 ? "invitation" : "invitations"}`}
-            </button>
+            !picking && (
+              <button type="button" className="sl-btn sl-btn-line sl-btn-sm" onClick={openPicker} disabled={sending}>
+                <NavIcon name="send" size={13} />
+                {sending ? "Sending…" : `Send ${uninvited === 1 ? "invitation" : "invitations"}`}
+              </button>
+            )
           ) : (
             <span className="sl-hint">Invitations not sent yet. An admin can send them.</span>
           ))}
@@ -679,6 +769,55 @@ function ApprovedRow({
           </Link>
         )}
       </div>
+      {picking && canSend && (
+        <div className="sl-picker" role="group" aria-label="Choose who gets an invitation">
+          <p className="sl-picker-title">Who should get an invitation now?</p>
+          <ul>
+            {waiting.map((m) => (
+              <li key={m.candidateId}>
+                <label className="sl-pick">
+                  <input
+                    type="checkbox"
+                    checked={!skip.has(m.candidateId)}
+                    disabled={sending}
+                    onChange={() =>
+                      setSkip((prev) => {
+                        const next = new Set(prev);
+                        if (next.has(m.candidateId)) next.delete(m.candidateId);
+                        else next.add(m.candidateId);
+                        return next;
+                      })
+                    }
+                  />
+                  <b>{nameOf(m.candidate)}</b>
+                  {m.candidate.email && m.candidate.name && <span>{m.candidate.email}</span>}
+                </label>
+              </li>
+            ))}
+          </ul>
+          <div className="sl-picker-actions">
+            <button
+              type="button"
+              className="sl-btn sl-btn-amber sl-btn-sm"
+              disabled={sending || chosen.length === 0}
+              onClick={() => {
+                onSend(chosen);
+                setPicking(false);
+              }}
+            >
+              <NavIcon name="send" size={13} />
+              {sending
+                ? "Sending…"
+                : chosen.length === 0
+                  ? "Tick someone to send"
+                  : `Send to ${plural(chosen.length, "candidate")}`}
+            </button>
+            <button type="button" className="sl-link" onClick={() => setPicking(false)} disabled={sending}>
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
     </li>
   );
 }

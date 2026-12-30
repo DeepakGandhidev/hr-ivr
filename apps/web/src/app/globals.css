@@ -4407,6 +4407,11 @@ a, button, input, textarea, select, summary {
 .cd-mail { font-size: 12.5px; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cd-prof { font-size: 12px; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cd-flags { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 3px; }
+.cd-docs { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 4px; }
+.cd-doc { display: inline-flex; align-items: center; gap: 4px; max-width: 170px; padding: 2px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 650; color: var(--accent-hover); background: var(--accent-soft); text-decoration: none; }
+.cd-doc span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cd-doc:hover { text-decoration: underline; }
+.cd-doc.is-more { background: transparent; color: var(--text-muted); padding-left: 2px; }
 .cd-flag { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; border: 1px solid transparent; }
 .cd-flag.is-bad { background: var(--danger-soft); color: var(--danger); border-color: var(--danger-border); }
 .cd-flag.is-warn { background: var(--warning-soft); color: var(--warning); border-color: var(--warning-border); }

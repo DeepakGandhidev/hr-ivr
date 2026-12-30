@@ -87,6 +87,18 @@ function profileOf(c: Candidate): string[] {
   return [str(p.experience), str(p.location)].filter((x): x is string => x !== null);
 }
 
+interface CandidateFile {
+  key?: string;
+  filename?: string;
+  isCv?: boolean;
+}
+
+/** The documents the application arrived with (cvParsed.files), each with its position for the file route. */
+function filesOf(c: Candidate): Array<CandidateFile & { index: number }> {
+  const list = (c.cvParsed ?? {}).files;
+  return Array.isArray(list) ? (list as CandidateFile[]).map((f, index) => ({ ...f, index })) : [];
+}
+
 /** Active shortlist membership. Removal is recorded rather than deleted, so a row's presence is not the answer on its own. */
 function shortlistOf(c: Candidate) {
   const active = c.shortlistItems.filter((item) => item.finalState !== "removed" && !item.removedBy);
@@ -516,6 +528,11 @@ export default function CandidatesPage({ params }: { params: { tenant: string; i
                 const rowBusy = busy === candidate.id || Boolean(bulk);
                 const noPhone = !candidate.phoneE164;
                 const profile = profileOf(candidate);
+                const files = filesOf(candidate);
+                const cvFile = files.find((f) => f.isCv);
+                // The CV first, then the rest; two chips in the row, the remainder on the candidate page.
+                const shownFiles = [...files].sort((a, b) => Number(Boolean(b.isCv)) - Number(Boolean(a.isCv))).slice(0, 2);
+                const fileHref = (i: number) => `/api/${tenant}/candidates/${candidate.id}/files/${i}`;
                 const reason = latest ? firstLine(latest.reasonSummary) : "";
 
                 // J32 — one primary per row, by state.
@@ -598,6 +615,7 @@ export default function CandidatesPage({ params }: { params: { tenant: string; i
                   ...(perms?.canUpdateCandidate && noPhone
                     ? [{ label: "Add phone number", onSelect: () => setPhoning(candidate) }]
                     : []),
+                  ...(cvFile ? [{ label: "Open CV", href: fileHref(cvFile.index), external: true }] : []),
                   { label: "Open candidate page", href: `/${tenant}/candidates/${candidate.id}` },
                 ];
 
@@ -613,6 +631,28 @@ export default function CandidatesPage({ params }: { params: { tenant: string; i
                         </Link>
                         <span className="cd-mail">{candidate.email || "No email"}</span>
                         {profile.length > 0 && <span className="cd-prof">{profile.join(" · ")}</span>}
+                        {files.length > 0 && (
+                          <span className="cd-docs">
+                            {shownFiles.map((f) => (
+                              <a
+                                key={f.key ?? f.index}
+                                href={fileHref(f.index)}
+                                target="_blank"
+                                rel="noopener"
+                                className="cd-doc"
+                                title={f.filename}
+                              >
+                                <NavIcon name="templates" size={11} />
+                                <span>{f.isCv ? "CV" : f.filename || "Document"}</span>
+                              </a>
+                            ))}
+                            {files.length > shownFiles.length && (
+                              <Link href={`/${tenant}/candidates/${candidate.id}`} className="cd-doc is-more">
+                                +{files.length - shownFiles.length} more
+                              </Link>
+                            )}
+                          </span>
+                        )}
                         {(noPhone || candidate.routedBy === "fallback") && (
                           <span className="cd-flags">
                             {noPhone && (

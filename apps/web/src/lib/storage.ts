@@ -62,6 +62,10 @@ const EXTENSIONS: Record<string, string> = {
   "image/jpeg": "jpg",
   "image/svg+xml": "svg",
   "image/webp": "webp",
+  // Candidate documents, written by the intake (apps/worker/src/ingestion/fileStore.js).
+  "application/pdf": "pdf",
+  "application/msword": "doc",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "docx",
 };
 
 /**

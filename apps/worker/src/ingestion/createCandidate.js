@@ -1,6 +1,27 @@
 import { prisma } from '@pratibha/prisma';
 import { normalizePhoneE164, parseCvText, parseCvAttachment } from './parser.js';
 import { stripUnstorable } from './extractText.js';
+import { keepableDocuments, storeCandidateFiles, MAX_FILES } from './fileStore.js';
+
+/**
+ * The documents to keep from this arrival: every PDF / Word attachment of an
+ * email (the CV marked), or the one uploaded CV. Returns [] when there are none.
+ */
+function documentsOf(payload) {
+  const { attachments, cvBuffer, cvFilename } = payload;
+  if (Array.isArray(attachments) && attachments.length > 0) {
+    return keepableDocuments(attachments).map((a) => ({ ...a, isCv: Boolean(cvBuffer) && a.content === cvBuffer }));
+  }
+  if (cvBuffer) return [{ content: cvBuffer, filename: cvFilename, isCv: true }];
+  return [];
+}
+
+/** Earlier files first, then this arrival's, without repeating a key; at most MAX_FILES * 2 kept. */
+function mergeFiles(earlier, added) {
+  const list = [...(Array.isArray(earlier) ? earlier : []), ...added];
+  const seen = new Set();
+  return list.filter((f) => f?.key && !seen.has(f.key) && seen.add(f.key)).slice(-MAX_FILES * 2);
+}
 
 /**
  * Build the text we fall back to when a message has no readable attachment.
@@ -68,6 +89,11 @@ export async function upsertCandidate(tenantId, payload, options = {}) {
     if (seen) return { candidate: seen, created: false, deduped: true };
   }
 
+  // The documents themselves, kept so a recruiter can open them from the
+  // candidate page (not only the text Pratibha read out of the CV).
+  const files = options.storeFiles === false ? [] : await storeCandidateFiles(tenantId, documentsOf(payload));
+  const storedCvRef = cvFileRef ?? files.find((f) => f.isCv)?.key ?? null;
+
   const fallback = bodyContext(payload);
 
   let parsed;
@@ -131,6 +157,7 @@ export async function upsertCandidate(tenantId, payload, options = {}) {
       },
     }),
     ...(payload.subject && { emailSubject: clean(payload.subject) }),
+    ...(files.length > 0 && { files }),
     // Provenance travels with the parsed blob so a recruiter looking at a row
     // can tell a hand-added candidate from one the mailbox found.
     intake: { via: intake, by: intakeBy, at: new Date().toISOString() },
@@ -151,10 +178,15 @@ export async function upsertCandidate(tenantId, payload, options = {}) {
     const candidate = await db.candidate.update({
       where: { id: existing.id },
       data: {
-        cvParsed,
+        // A re-application replaces what was read, but keeps the files the
+        // earlier mail brought: the old certificate is still that person's.
+        cvParsed: (() => {
+          const kept = mergeFiles(existing.cvParsed?.files, files);
+          return kept.length > 0 ? { ...cvParsed, files: kept } : cvParsed;
+        })(),
         parseFailed,
         noPhone: !phoneE164 && !existing.phoneE164,
-        ...(cvFileRef && { cvFileRef }),
+        ...(storedCvRef && { cvFileRef: storedCvRef }),
         // sourceEmailMsgId is globally unique, so it is only claimed when the
         // existing row has none — overwriting would collide with the row that
         // already owns the other id.
@@ -181,7 +213,7 @@ export async function upsertCandidate(tenantId, payload, options = {}) {
       screeningQueuedAt: queue ? new Date() : null,
       email,
       phoneE164,
-      cvFileRef: cvFileRef ?? null,
+      cvFileRef: storedCvRef,
       cvParsed,
       routedBy,
       routingConfidence,

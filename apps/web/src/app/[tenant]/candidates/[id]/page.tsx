@@ -64,13 +64,41 @@ interface Call {
   assessmentReport: Report | null;
 }
 
+interface CandidateFile {
+  key?: string;
+  filename?: string;
+  contentType?: string;
+  size?: number;
+  isCv?: boolean;
+}
+
+/** "PDF" / "DOC", for the little tag beside a file name. */
+function kindLabel(f: CandidateFile): string {
+  if (f.contentType === "application/pdf") return "PDF";
+  const ext = (f.filename ?? "").split(".").pop()?.toUpperCase();
+  return ext && ext.length <= 4 ? ext : "DOC";
+}
+
+/** "240 KB", "1.4 MB". */
+function fileSize(bytes: number): string {
+  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
 interface Candidate {
   id: string;
   name: string | null;
   email: string | null;
   phoneE164: string | null;
   cvFileRef: string | null;
-  cvParsed: { rawPreview?: string; experience?: string; skills?: string[] } | null;
+  cvParsed: {
+    rawPreview?: string;
+    experience?: string;
+    skills?: string[];
+    /** The documents the application arrived with, kept since Dec 2026. */
+    files?: CandidateFile[];
+    extraction?: { filename?: string | null } | null;
+  } | null;
   parseFailed: boolean;
   createdAt: string;
   status: CandidateStatus;
@@ -132,6 +160,11 @@ export default function CandidatePage({ params }: { params: { tenant: string; id
   const report = candidate.interviewCalls.find((c) => c.assessmentReport)?.assessmentReport ?? null;
   // I20: the latest call that collected screener answers.
   const practical = candidate.interviewCalls.find((c) => hasPracticalDetails(c.practicalDetails))?.practicalDetails ?? null;
+  const files = Array.isArray(candidate.cvParsed?.files) ? candidate.cvParsed.files : [];
+  const cvIndex = files.findIndex((f) => f.isCv);
+  const fileHref = (i: number) => `/api/${tenant}/candidates/${candidate.id}/files/${i}`;
+  // An older application whose attachment was read but not kept: say so, rather than showing nothing.
+  const earlierAttachment = files.length === 0 ? candidate.cvParsed?.extraction?.filename ?? null : null;
 
   return (
     <div className="dash" style={{ maxWidth: 980 }}>
@@ -176,10 +209,12 @@ export default function CandidatePage({ params }: { params: { tenant: string; id
           </div>
           <div>
             <div className="subtle">CV</div>
-            {/* #4 is not built yet, so this states the position rather than
-                offering a control that would do nothing. */}
             <div style={{ fontWeight: 550 }}>
-              {candidate.parseFailed
+              {cvIndex >= 0 ? (
+                <a href={fileHref(cvIndex)} target="_blank" rel="noopener">
+                  Open CV
+                </a>
+              ) : candidate.parseFailed
                 ? <span className="pill mute">Unreadable</span>
                 : candidate.cvParsed
                   ? <span className="pill ok">Text on file</span>
@@ -188,6 +223,31 @@ export default function CandidatePage({ params }: { params: { tenant: string; id
           </div>
         </div>
       </div>
+
+      {(files.length > 0 || earlierAttachment) && (
+        <div className="card cd-files" style={{ marginBottom: 16 }}>
+          <h2>Documents from the application {files.length > 1 ? `(${files.length})` : ""}</h2>
+          {files.length > 0 ? (
+            <ul className="cd-file-list">
+              {files.map((f, i) => (
+                <li key={f.key ?? i}>
+                  <span className="cd-file-kind" aria-hidden="true">{kindLabel(f)}</span>
+                  <a href={fileHref(i)} target="_blank" rel="noopener" className="cd-file-name">
+                    {f.filename || "Document"}
+                  </a>
+                  {f.isCv && <span className="pill ok">CV</span>}
+                  {typeof f.size === "number" && <span className="subtle">{fileSize(f.size)}</span>}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="muted" style={{ margin: 0 }}>
+              This application came with {earlierAttachment}, but it arrived before Pratibha started keeping files, so only
+              the text read from it is on record.
+            </p>
+          )}
+        </div>
+      )}
 
       <div className="card" style={{ marginBottom: 16 }}>
         <h2>{t("copy.portal.candidate.screening_heading")} {candidate.screenings.length > 1 ? `(${candidate.screenings.length})` : ""}</h2>

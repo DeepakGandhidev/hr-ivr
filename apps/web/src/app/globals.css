@@ -4711,6 +4711,12 @@ a, button, input, textarea, select, summary {
 .sl-hrow-text b { font-size: 14.5px; font-weight: 700; color: var(--text); }
 .sl-hrow-text span { font-size: 12.5px; color: var(--text-muted); overflow-wrap: anywhere; }
 .sl-hrow-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-left: auto; }
+/* Candidate page: the documents an application arrived with. */
+.cd-file-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.cd-file-list li { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 0; border-top: 1px solid var(--border); }
+.cd-file-list li:first-child { border-top: none; padding-top: 2px; }
+.cd-file-kind { flex: none; min-width: 38px; padding: 3px 6px; border-radius: 6px; background: var(--accent-soft); color: var(--accent-hover); font-size: 11px; font-weight: 700; text-align: center; }
+.cd-file-name { font-weight: 600; overflow-wrap: anywhere; min-width: 0; }
 /* Choosing who gets an invitation: a tick on each waiting row, a picker under an approval. */
 .sl .sl-pick { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 600; color: var(--text); cursor: pointer; white-space: nowrap; }
 .sl .sl-pick input { width: 16px; height: 16px; margin: 0; accent-color: var(--accent); cursor: pointer; }

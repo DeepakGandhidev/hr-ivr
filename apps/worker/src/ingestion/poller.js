@@ -174,6 +174,9 @@ export async function ingestMessage(connection, message, openJobs, logger = cons
     emailBody: message.text,
     cvBuffer: message.cvAttachment?.content ?? null,
     cvFilename: message.cvAttachment?.filename ?? '',
+    // Every attachment: the PDFs and Word files among them are kept and shown
+    // on the candidate page, the CV marked as such.
+    attachments: message.attachments ?? [],
   });
   return 'ingested';
 }
